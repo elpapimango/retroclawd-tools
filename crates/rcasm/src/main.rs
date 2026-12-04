@@ -111,8 +111,8 @@ fn fail(message: impl std::fmt::Display) -> ExitCode {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if cli.cpu.as_deref().is_some_and(is_68000) {
-        return run_68000(&cli);
+    if let Some(model) = cli.cpu.as_deref().and_then(rcasm::m68k::parse_model) {
+        return run_68000(&cli, model);
     }
     if matches!(cli.format, Format::Gemdos) {
         return fail("--format gemdos is for --cpu 68000");
@@ -252,16 +252,9 @@ fn run_object(cli: &Cli, name: &str, source: &str, opts: &Options) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn is_68000(name: &str) -> bool {
-    matches!(
-        name.trim().to_ascii_lowercase().as_str(),
-        "68000" | "m68000" | "68k" | "mc68000"
-    )
-}
-
 /// `--cpu 68000`: the 68000 back end. `bin` is a flat image at `.org`; `gemdos` is a relocatable `.PRG`.
-fn run_68000(cli: &Cli) -> ExitCode {
-    use rcasm::m68k::{M68kOptions, assemble_m68k, listing_text, symbols_text};
+fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
+    use rcasm::m68k::{M68kOptions, assemble_m68k_for, listing_text, symbols_text};
     let mut defines = Vec::new();
     for d in &cli.define {
         let (name, value) = match d.split_once('=') {
@@ -291,7 +284,7 @@ fn run_68000(cli: &Cli) -> ExitCode {
         defines,
     };
     let name = cli.source.to_string_lossy().into_owned();
-    let asm = match assemble_m68k(&name, &source, &opts, &DiskFiles) {
+    let asm = match assemble_m68k_for(model, &name, &source, &opts, &DiskFiles) {
         Ok(a) => a,
         Err(errors) => {
             report(&errors);

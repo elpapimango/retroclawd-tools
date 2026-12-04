@@ -34,6 +34,7 @@ fn same_image(made: &[u8], image: &[u8]) -> bool {
 
 fn opts(org: u32) -> M68kDisOptions {
     M68kDisOptions {
+        model: m68k::Model::M68000,
         org,
         comments: false,
     }
@@ -110,6 +111,7 @@ fn addresses_go_in_comments_on_request() {
     let d = disassemble_m68k(
         &[0x4E, 0x71],
         &M68kDisOptions {
+            model: m68k::Model::M68000,
             org: 0x400,
             comments: true,
         },
@@ -194,4 +196,66 @@ fn rcdis_of_the_emutos_image_assembles_to_identical_bytes() {
         .unwrap_or_else(|e| panic!("{}", e[0]))
         .image();
     assert!(same_image(&again, &image), "the reassembled image differs");
+}
+
+fn bytes(words: &[u16]) -> Vec<u8> {
+    words.iter().flat_map(|w| w.to_be_bytes()).collect()
+}
+
+fn dis(model: m68k::Model, org: u32, words: &[u16]) -> String {
+    let o = M68kDisOptions {
+        model,
+        org,
+        comments: false,
+    };
+    disassemble_m68k(&bytes(words), &o)
+        .expect("disassembles")
+        .source
+}
+
+#[test]
+fn the_later_models_use_the_family_disassembler() {
+    // MOVEC D0,VBR is a 68010 instruction; the 68000 shows it as data
+    let src = dis(m68k::Model::M68010, 0x1000, &[0x4E7B, 0x0801, 0x4E75]);
+    assert!(src.contains("movec d0,vbr"), "{src}");
+    assert!(src.contains("rts"), "{src}");
+    assert!(
+        src.starts_with("; rcdis: 68010, 6 bytes at $001000 (not checked by assembling it again)"),
+        "{src}"
+    );
+    assert!(dis(m68k::Model::M68000, 0x1000, &[0x4E7B, 0x0801]).contains("dc.w"));
+    // a 68020 bit field and a branch target label
+    let src = dis(m68k::Model::M68020, 0x2000, &[0xE9C0, 0x1008, 0x60FA]);
+    assert!(src.contains("bfextu d0{0:8},d1"), "{src}");
+    // the 68040: MOVE16 and the 040 MOVEC registers
+    let src = dis(
+        m68k::Model::M68040,
+        0x3000,
+        &[0xF620, 0x9000, 0x4E7B, 0x0806],
+    );
+    assert!(
+        src.contains("move16 (a0)+,(a1)+") && src.contains("movec d0,urp"),
+        "{src}"
+    );
+}
+
+#[test]
+fn addresses_above_24_bits_are_fine_from_the_68020_and_not_for_the_68000() {
+    let o = |model| M68kDisOptions {
+        model,
+        org: 0x8000_0000,
+        comments: false,
+    };
+    assert!(disassemble_m68k(&bytes(&[0x4E71]), &o(m68k::Model::M68030)).is_ok());
+    assert!(disassemble_m68k(&bytes(&[0x4E71]), &o(m68k::Model::M68000)).is_err());
+}
+
+#[test]
+fn cpu_names() {
+    use rcdis::m68k::parse_model;
+    assert_eq!(parse_model("68040"), Some(m68k::Model::M68040));
+    assert_eq!(parse_model("MC68008"), Some(m68k::Model::M68008));
+    assert_eq!(parse_model("m68030"), Some(m68k::Model::M68030));
+    assert_eq!(parse_model("68k"), Some(m68k::Model::M68000));
+    assert_eq!(parse_model("68060"), None);
 }

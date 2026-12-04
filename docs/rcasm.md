@@ -213,3 +213,9 @@ A field is settled by the assembler when it is a constant (`size equ end-start` 
 an absolute long (`move.l #label,d0`, `jsr ext`, `dc.l label`), an absolute word or a displacement word (`abs.w`, `d16(an)`), a byte (a brief index displacement, an immediate byte) and, for a PC-relative field whose
 target is in another section or an import, a relative one (`bsr.w ext`: the value minus the address of the extension word). The linker checks that every value fits its field and names the source line when not.
 A short branch (`.s`) must stay inside the section; to anything else write `.w`. A constant is required where the instruction encodes it (a `moveq` value, a shift count, a `trap` number): an address or an import there is an error.
+## The 68000 family (`--cpu 68008|68010|68020|68030|68040`)
+
+`--cpu 68000` is the base set; `68008` is the same instruction set. Since 2026-12-04 `--cpu 68010` also assembles `movec`, `moves`, `rtd`, `bkpt` and `move ccr,<ea>`;
+`movec` knows the control registers of the later models (`cacr`, `caar`, `msp`, `isp`, and for the 68040 `tc`, `itt0/1`, `dtt0/1`, `mmusr`, `urp`, `srp`) and every instruction is checked by decoding it with `rc-m68k`'s
+disassembler for the chosen model, so a register or instruction the processor lacks is refused (`this combination of operands is not a 68040 instruction`; a mnemonic of a later model says which `--cpu` it needs).
+Not yet: the 68020's full-format addressing modes and instructions, the 68040's `move16`/`cinv`/`cpush`/`pflush`/`ptest`, and the FPU and PMMU mnemonics.
