@@ -2,7 +2,7 @@
 
 ```
 rcdis [options] <file>
-  -c, --cpu <6502|z80>        required
+  -c, --cpu <6502|z80|huc6280|65816|spc700|68000|68008|68010|68020|68030|68040>   required
       --org <addr>            address of the first byte (raw files; a .prg brings its own)
       --prg                   the first two bytes are the load address (implied by a .prg extension)
       --skip <n>, --length <n>   use part of the file
@@ -35,3 +35,12 @@ writes `.byte` where the assembler could not reproduce an encoding (the six impl
 `rcdis --cpu spc700 --org 0x0200 file.bin` works like the 6502 (linear, or `--entry` flow mode). `rcdis --cpu 65816 --org 0x808000 [--m16] [--x16] file.bin` is a linear sweep with
 24-bit addresses that follows `REP` and `SEP` (the starting widths are the options); branch, jump and call targets inside the image get `L_XXXXXX` labels; every instruction is
 assembled again before it is trusted, and one that would not come back identical is written as `.byte`. `--entry`, `--follow`, `--data` and `--symbols` are not available for the 65816 yet.
+
+## The 68000 family
+
+`--cpu 68000` (also `68008`, `68010`, `68020`, `68030`, `68040`; `m68020` and `mc68020` work too) is a linear sweep. The 68000 and 68008
+share one instruction set and their output is checked by assembling it again, as for the other CPUs. The 68010 to 68040
+use the family core's disassembler (`rc-m68k`: full-format addressing, bit fields, `CAS`/`CAS2`, `CHK2`/`CMP2`, `PACK`/`UNPK`,
+the 68881/68882 and 68040 FPU, the 68030 PMMU and the 68040's `MOVE16`, `CINV`/`CPUSH`, `PFLUSH`/`PTEST` and MMU registers). `rcasm`
+cannot assemble those yet, so their output is not checked by assembling it again, and its first line says so. The 68000 and 68008 images
+are limited to 24 address bits, the later models take 32.

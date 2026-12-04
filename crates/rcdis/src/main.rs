@@ -10,7 +10,7 @@ use std::process::ExitCode;
 #[command(
     name = "rcdis",
     version,
-    about = "Disassembler for the 6502, the Z80 and the 68000 that writes source rcasm assembles back",
+    about = "Disassembler for the 6502, the Z80, the 68000 family (68000 to 68040) and others that writes source rcasm assembles back",
     long_about = "Disassembler for the 6502 and the Z80. The output is rcasm source: assembling it gives \
         the input bytes back (rcdis checks every instruction).\n\n\
         Without --entry/--follow every byte is decoded in order (linear). With them, jumps, calls and \
@@ -84,11 +84,8 @@ fn fail(message: impl std::fmt::Display) -> ExitCode {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if matches!(
-        cli.cpu.trim().to_ascii_lowercase().as_str(),
-        "68000" | "m68000" | "68k" | "mc68000"
-    ) {
-        return run_68000(&cli);
+    if let Some(model) = rcdis::m68k::parse_model(&cli.cpu) {
+        return run_68000(&cli, model);
     }
     if matches!(
         cli.cpu.trim().to_ascii_lowercase().as_str(),
@@ -98,7 +95,7 @@ fn main() -> ExitCode {
     }
     let Some(cpu) = Cpu::parse(&cli.cpu) else {
         return fail(format!(
-            "unknown CPU \"{}\" (6502, z80, huc6280, 65816, spc700 or 68000)",
+            "unknown CPU \"{}\" (6502, z80, huc6280, 65816, spc700, 68000, 68008, 68010, 68020, 68030 or 68040)",
             cli.cpu
         ));
     };
@@ -191,7 +188,7 @@ fn main() -> ExitCode {
 /// `--cpu 68000`: a linear sweep. A file that starts with `$601A` is a GEMDOS executable: its text segment is
 /// disassembled (at `--org`, default 0, which is where a relocatable program counts its addresses from); any other file
 /// is raw bytes and needs `--org`.
-fn run_68000(cli: &Cli) -> ExitCode {
+fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
     use rcdis::m68k::{M68kDisOptions, disassemble_m68k};
     let raw = match std::fs::read(&cli.file) {
         Ok(b) => b,
@@ -224,7 +221,7 @@ fn run_68000(cli: &Cli) -> ExitCode {
         .checked_add(cli.skip as u64)
         .and_then(|a| u32::try_from(a).ok())
     else {
-        return fail("the start address passes the 24-bit address space");
+        return fail("the start address passes the address space");
     };
     if !cli.entry.is_empty() || cli.follow || !cli.data.is_empty() || !cli.symbols.is_empty() {
         return fail(
@@ -234,6 +231,7 @@ fn run_68000(cli: &Cli) -> ExitCode {
     let result = match disassemble_m68k(
         body,
         &M68kDisOptions {
+            model,
             org,
             comments: cli.addresses,
         },

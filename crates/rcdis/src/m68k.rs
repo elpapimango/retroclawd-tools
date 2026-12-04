@@ -15,6 +15,9 @@ use std::fmt::Write;
 use std::path::Path;
 
 pub struct M68kDisOptions {
+    /// The processor: the 68000 and 68008 share one instruction set and their text is checked by assembling it again;
+    /// the 68010 to 68040 use `rc-m68k`'s disassembler and the text is not checked yet (`rcasm` assembles the 68000 only).
+    pub model: m68k::Model,
     /// The address of the first byte (even).
     pub org: u32,
     /// Add `; ADDR: BYTES` to every line.
@@ -68,12 +71,42 @@ fn target_of(text: &str) -> Option<u32> {
     None
 }
 
+pub fn model_name(m: m68k::Model) -> &'static str {
+    match m {
+        m68k::Model::M68000 => "68000",
+        m68k::Model::M68008 => "68008",
+        m68k::Model::M68010 => "68010",
+        m68k::Model::M68020 => "68020",
+        m68k::Model::M68030 => "68030",
+        m68k::Model::M68040 => "68040",
+    }
+}
+
+/// The processor named by `--cpu`: 68000, 68008, 68010, 68020, 68030 or 68040 (with or without a `m` or `mc` prefix).
+pub fn parse_model(name: &str) -> Option<m68k::Model> {
+    let n = name.trim().to_ascii_lowercase();
+    let n = n.strip_prefix("mc").or_else(|| n.strip_prefix('m')).unwrap_or(&n);
+    Some(match n {
+        "68000" | "68k" => m68k::Model::M68000,
+        "68008" => m68k::Model::M68008,
+        "68010" => m68k::Model::M68010,
+        "68020" => m68k::Model::M68020,
+        "68030" => m68k::Model::M68030,
+        "68040" => m68k::Model::M68040,
+        _ => return None,
+    })
+}
+
 pub fn disassemble_m68k(image: &[u8], opts: &M68kDisOptions) -> Result<Disassembly, String> {
     if !opts.org.is_multiple_of(2) {
         return Err("68000 code starts at an even address".to_string());
     }
-    if opts.org as u64 + image.len() as u64 > 0x100_0000 {
+    let base_set = opts.model <= m68k::Model::M68008;
+    if base_set && opts.org as u64 + image.len() as u64 > 0x100_0000 {
         return Err("the image runs past the 24-bit address space".to_string());
+    }
+    if opts.org as u64 + image.len() as u64 > 0x1_0000_0000 {
+        return Err("the image runs past the 32-bit address space".to_string());
     }
     let mut items = Vec::new();
     let mut pos = 0usize;
@@ -87,9 +120,15 @@ pub fn disassemble_m68k(image: &[u8], opts: &M68kDisOptions) -> Result<Disassemb
             pos += 1;
             continue;
         }
-        let (text, len) = mc68000::disassemble::disassemble(&image[pos..], addr);
+        let (text, len) = if base_set {
+            mc68000::disassemble::disassemble(&image[pos..], addr)
+        } else {
+            m68k::disassemble::disassemble(&image[pos..], addr, opts.model)
+        };
         let word = |at: usize| u16::from_be_bytes([image[at], image[at + 1]]);
-        if text.starts_with("dc.") || len == 0 || !reassembles(&text, addr, &image[pos..pos + len])
+        if text.starts_with("dc.")
+            || len == 0
+            || (base_set && !reassembles(&text, addr, &image[pos..pos + len]))
         {
             // A word that is data, or that the assembler would write differently: keep the word as it is. The next
             // word may start an instruction again.
@@ -121,9 +160,11 @@ pub fn disassemble_m68k(image: &[u8], opts: &M68kDisOptions) -> Result<Disassemb
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "; rcdis: 68000, {} bytes at ${:06X}",
+        "; rcdis: {}, {} bytes at ${:06X}{}",
+        model_name(opts.model),
         image.len(),
-        opts.org
+        opts.org,
+        if base_set { "" } else { " (not checked by assembling it again)" }
     );
     let _ = writeln!(out, "    .org ${:x}", opts.org);
     let (mut instructions, mut data_bytes) = (0usize, 0usize);
