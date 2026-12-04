@@ -24,7 +24,7 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Sharp X68000 | 68000 | `x68000` | `.x` executable, `.xdf` floppy with a Human68k filesystem |
 | Sega Mega-CD | 68000 x 2 | `segacd` | `.iso` data disc (system area, ISO 9660) |
 
-Not yet: assembling for the 68008-68040 / FPU / PMMU (`rcasm --cpu 68000` is the only 68k assembler; `rcdis` already reads the whole family), Mega-CD audio tracks and CHD output from `rcld` (use `rcchd createcd`). See `docs/` and
+Not yet: assembling for the 68008-68040 / FPU / PMMU (`rcasm --cpu 68010` adds `movec`, `moves`, `rtd`, `bkpt`; `rcdis` already reads the whole family), Mega-CD audio tracks and CHD output from `rcld` (use `rcchd createcd`). See `docs/` and
 the plans under `docs/superpowers/plans/`.
 
 ## The tools

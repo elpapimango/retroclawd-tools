@@ -85,7 +85,10 @@ pub fn model_name(m: m68k::Model) -> &'static str {
 /// The processor named by `--cpu`: 68000, 68008, 68010, 68020, 68030 or 68040 (with or without a `m` or `mc` prefix).
 pub fn parse_model(name: &str) -> Option<m68k::Model> {
     let n = name.trim().to_ascii_lowercase();
-    let n = n.strip_prefix("mc").or_else(|| n.strip_prefix('m')).unwrap_or(&n);
+    let n = n
+        .strip_prefix("mc")
+        .or_else(|| n.strip_prefix('m'))
+        .unwrap_or(&n);
     Some(match n {
         "68000" | "68k" => m68k::Model::M68000,
         "68008" => m68k::Model::M68008,
@@ -164,7 +167,11 @@ pub fn disassemble_m68k(image: &[u8], opts: &M68kDisOptions) -> Result<Disassemb
         model_name(opts.model),
         image.len(),
         opts.org,
-        if base_set { "" } else { " (not checked by assembling it again)" }
+        if base_set {
+            ""
+        } else {
+            " (not checked by assembling it again)"
+        }
     );
     let _ = writeln!(out, "    .org ${:x}", opts.org);
     let (mut instructions, mut data_bytes) = (0usize, 0usize);

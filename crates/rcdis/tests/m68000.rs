@@ -203,8 +203,14 @@ fn bytes(words: &[u16]) -> Vec<u8> {
 }
 
 fn dis(model: m68k::Model, org: u32, words: &[u16]) -> String {
-    let o = M68kDisOptions { model, org, comments: false };
-    disassemble_m68k(&bytes(words), &o).expect("disassembles").source
+    let o = M68kDisOptions {
+        model,
+        org,
+        comments: false,
+    };
+    disassemble_m68k(&bytes(words), &o)
+        .expect("disassembles")
+        .source
 }
 
 #[test]
@@ -213,19 +219,33 @@ fn the_later_models_use_the_family_disassembler() {
     let src = dis(m68k::Model::M68010, 0x1000, &[0x4E7B, 0x0801, 0x4E75]);
     assert!(src.contains("movec d0,vbr"), "{src}");
     assert!(src.contains("rts"), "{src}");
-    assert!(src.starts_with("; rcdis: 68010, 6 bytes at $001000 (not checked by assembling it again)"), "{src}");
+    assert!(
+        src.starts_with("; rcdis: 68010, 6 bytes at $001000 (not checked by assembling it again)"),
+        "{src}"
+    );
     assert!(dis(m68k::Model::M68000, 0x1000, &[0x4E7B, 0x0801]).contains("dc.w"));
     // a 68020 bit field and a branch target label
     let src = dis(m68k::Model::M68020, 0x2000, &[0xE9C0, 0x1008, 0x60FA]);
     assert!(src.contains("bfextu d0{0:8},d1"), "{src}");
     // the 68040: MOVE16 and the 040 MOVEC registers
-    let src = dis(m68k::Model::M68040, 0x3000, &[0xF620, 0x9000, 0x4E7B, 0x0806]);
-    assert!(src.contains("move16 (a0)+,(a1)+") && src.contains("movec d0,urp"), "{src}");
+    let src = dis(
+        m68k::Model::M68040,
+        0x3000,
+        &[0xF620, 0x9000, 0x4E7B, 0x0806],
+    );
+    assert!(
+        src.contains("move16 (a0)+,(a1)+") && src.contains("movec d0,urp"),
+        "{src}"
+    );
 }
 
 #[test]
 fn addresses_above_24_bits_are_fine_from_the_68020_and_not_for_the_68000() {
-    let o = |model| M68kDisOptions { model, org: 0x8000_0000, comments: false };
+    let o = |model| M68kDisOptions {
+        model,
+        org: 0x8000_0000,
+        comments: false,
+    };
     assert!(disassemble_m68k(&bytes(&[0x4E71]), &o(m68k::Model::M68030)).is_ok());
     assert!(disassemble_m68k(&bytes(&[0x4E71]), &o(m68k::Model::M68000)).is_err());
 }

@@ -153,6 +153,8 @@ struct Line {
 
 struct Asm<'a> {
     opts: &'a M68kOptions,
+    /// The processor: what the decoder that checks every instruction is, and which mnemonics exist.
+    model: m68k::Model,
     strict: bool,
     symbols: HashMap<String, Def>,
     order: Vec<String>,
@@ -442,6 +444,7 @@ impl<'a> Asm<'a> {
         }
         Asm {
             opts,
+            model: m68k::Model::M68000,
             strict: false,
             symbols,
             order: Vec::new(),
@@ -828,6 +831,64 @@ fn swap_ea(field: u16) -> u16 {
 }
 
 impl Asm<'_> {
+    /// Refuses a mnemonic the processor does not have, naming the first one that does.
+    fn need_model(&self, what: &str, min: m68k::Model) -> Result<(), String> {
+        if self.model >= min {
+            Ok(())
+        } else {
+            Err(format!(
+                "{what} needs a {} or later (--cpu {})",
+                model_name(min),
+                model_name(min)
+            ))
+        }
+    }
+
+    /// `movec rc,rn` or `movec rn,rc`.
+    fn movec(&self, raw: &[&str]) -> Result<Insn, String> {
+        if raw.len() != 2 {
+            return Err("movec takes a control register and a general register".to_string());
+        }
+        let (a, b) = (
+            raw[0].trim().to_ascii_lowercase(),
+            raw[1].trim().to_ascii_lowercase(),
+        );
+        let reg = |t: &str| match register(t) {
+            Some(Op::Dn(n)) => Some(n as u16),
+            Some(Op::An(n)) => Some(0x8 + n as u16),
+            _ => None,
+        };
+        let (rn, rc, to_control) = match (reg(&a), reg(&b)) {
+            (Some(r), None) => (r, b.as_str(), true),
+            (None, Some(r)) => (r, a.as_str(), false),
+            _ => return Err("movec takes a control register and a general register".to_string()),
+        };
+        let code: u16 = match rc {
+            "sfc" => 0x000,
+            "dfc" => 0x001,
+            "cacr" => 0x002,
+            "tc" => 0x003,
+            "itt0" => 0x004,
+            "itt1" => 0x005,
+            "dtt0" => 0x006,
+            "dtt1" => 0x007,
+            "usp" => 0x800,
+            "vbr" => 0x801,
+            "caar" => 0x802,
+            "msp" => 0x803,
+            "isp" => 0x804,
+            "mmusr" => 0x805,
+            "urp" => 0x806,
+            "srp" => 0x807,
+            other => return Err(format!("\"{other}\" is not a control register")),
+        };
+        let ext = rn << 12 | code;
+        Ok(Insn {
+            parts: vec![Part::Word(ext)],
+            opcode: Box::new(move |_| if to_control { 0x4E7B } else { 0x4E7A }),
+        })
+    }
+
     /// The size from the suffix, or `default`.
     fn size(sz: Option<Sz>, default: Sz) -> Sz {
         sz.unwrap_or(default)
@@ -868,6 +929,57 @@ impl Asm<'_> {
             }
         };
         let size_w = |s: Option<Sz>| Self::size(s, Sz::W);
+        match mn {
+            "movec" => {
+                self.need_model(mn, m68k::Model::M68010)?;
+                return self.movec(raw);
+            }
+            "moves" => {
+                self.need_model(mn, m68k::Model::M68010)?;
+                need(2)?;
+                let s = Self::size(sz, Sz::W);
+                let (reg, ea, to_ea) = match (&ops[0], &ops[1]) {
+                    (Op::Dn(n), e) => (*n as u16, e, true),
+                    (Op::An(n), e) => (8 + *n as u16, e, true),
+                    (e, Op::Dn(n)) => (*n as u16, e, false),
+                    (e, Op::An(n)) => (8 + *n as u16, e, false),
+                    _ => return Err("moves takes a register and an effective address".to_string()),
+                };
+                let ext = reg << 12 | u16::from(to_ea) << 11;
+                return Ok(
+                    with_ea(ea.clone(), s, move |f| 0x0E00 | (s.bits() << 6) | f)
+                        .with_leading_word(ext),
+                );
+            }
+            "rtd" => {
+                self.need_model(mn, m68k::Model::M68010)?;
+                need(1)?;
+                let Op::Imm(e) = &ops[0] else {
+                    return Err("rtd takes #displacement".to_string());
+                };
+                let v = self.number(e, pc)?;
+                if !(-0x8000..=0x7FFF).contains(&v) {
+                    return Err(format!("rtd displacement {v} does not fit in 16 bits"));
+                }
+                return Ok(Insn {
+                    parts: vec![Part::Word(v as u16)],
+                    opcode: Box::new(|_| 0x4E74),
+                });
+            }
+            "bkpt" => {
+                self.need_model(mn, m68k::Model::M68010)?;
+                need(1)?;
+                let Op::Imm(e) = &ops[0] else {
+                    return Err("bkpt takes #vector".to_string());
+                };
+                let v = self.number(e, pc)?;
+                if !(0..=7).contains(&v) {
+                    return Err(format!("bkpt number {v} is not 0-7"));
+                }
+                return Ok(fixed(0x4848 | v as u16));
+            }
+            _ => {}
+        }
         // Plain no-operand instructions.
         let simple = match mn {
             "nop" => Some(0x4E71),
@@ -1244,6 +1356,10 @@ impl Asm<'_> {
             }
             (s, Op::Ccr) => {
                 return Ok(with_ea(s.clone(), Sz::W, |f| 0x44C0 | f));
+            }
+            (Op::Ccr, d) => {
+                self.need_model("move from ccr", m68k::Model::M68010)?;
+                return Ok(with_ea(d.clone(), Sz::W, |f| 0x42C0 | f));
             }
             (Op::An(a), Op::Usp) => {
                 return Ok(fixed(0x4E60 | *a as u16));
@@ -1938,9 +2054,16 @@ impl Asm<'_> {
             }
         }
         // The decoder must know the word: this is what refuses an operand combination the 68000 does not have.
-        let (text, len) = mc68000::disassemble::disassemble(&bytes, pc as u32);
+        let (text, len) = if self.model <= m68k::Model::M68008 {
+            mc68000::disassemble::disassemble(&bytes, pc as u32)
+        } else {
+            m68k::disassemble::disassemble(&bytes, pc as u32, self.model)
+        };
         if text.starts_with("dc.") || len != bytes.len() {
-            return Err("this combination of operands is not a 68000 instruction".to_string());
+            return Err(format!(
+                "this combination of operands is not a {} instruction",
+                model_name(self.model)
+            ));
         }
         for m in gemdos_marks {
             self.note_reloc(m);
@@ -2035,7 +2158,48 @@ fn read_lines(
 }
 
 /// Assembles `source`. Errors come with file and line; at most 50 are collected.
+/// The name of a processor as the messages and `--cpu` spell it.
+pub fn model_name(m: m68k::Model) -> &'static str {
+    match m {
+        m68k::Model::M68000 => "68000",
+        m68k::Model::M68008 => "68008",
+        m68k::Model::M68010 => "68010",
+        m68k::Model::M68020 => "68020",
+        m68k::Model::M68030 => "68030",
+        m68k::Model::M68040 => "68040",
+    }
+}
+
+/// The processor named by `--cpu` (`68000` ... `68040`, with an optional `m` or `mc` in front).
+pub fn parse_model(name: &str) -> Option<m68k::Model> {
+    let n = name.trim().to_ascii_lowercase();
+    let n = n
+        .strip_prefix("mc")
+        .or_else(|| n.strip_prefix('m'))
+        .unwrap_or(&n);
+    Some(match n {
+        "68000" | "68k" => m68k::Model::M68000,
+        "68008" => m68k::Model::M68008,
+        "68010" => m68k::Model::M68010,
+        "68020" => m68k::Model::M68020,
+        "68030" => m68k::Model::M68030,
+        "68040" => m68k::Model::M68040,
+        _ => return None,
+    })
+}
+
 pub fn assemble_m68k(
+    name: &str,
+    source: &str,
+    opts: &M68kOptions,
+    files: &dyn Files,
+) -> Result<M68kAssembly, Vec<Diag>> {
+    assemble_m68k_for(m68k::Model::M68000, name, source, opts, files)
+}
+
+/// Assembles for a processor of the 68000 family (the 68008 has the 68000's instruction set).
+pub fn assemble_m68k_for(
+    model: m68k::Model,
     name: &str,
     source: &str,
     opts: &M68kOptions,
@@ -2048,6 +2212,7 @@ pub fn assemble_m68k(
         return Err(errors);
     }
     let mut asm = Asm::new(opts);
+    asm.model = model;
     // Pass 1: sizes and symbols.
     for l in &lines {
         asm.statement(l);
