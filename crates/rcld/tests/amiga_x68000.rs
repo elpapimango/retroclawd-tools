@@ -223,3 +223,52 @@ fn an_x68000_floppy_holds_the_program_and_extra_files() {
     assert_eq!(size, 10);
     assert!(b.map.contains("2 file(s)"), "{}", b.map);
 }
+
+/// 68020 code: a 32-bit displacement, a scaled index, a bit field and a 64-bit multiply.
+const PROGRAM_020: &str = "\
+        .text
+start:  lea     (table,pc,d0.l*4),a0
+        bfextu  (a0){4:8},d1
+        mulu.l  d2,d3:d4
+        move.l  #start,d0
+        rts
+        .data
+table:  dc.l    start
+";
+
+#[test]
+fn a_68020_program_builds_as_a_hunk_with_the_cpu_option() {
+    let p = Project::new("cpu020");
+    p.file("main.s", PROGRAM_020);
+    let layout =
+        "machine = \"amiga\"\ncpu = \"68020\"\nname = \"DEMO\"\n[[input]]\nasm = \"main.s\"\n";
+    let b = p.build(layout, "demo").unwrap();
+    let exe = Executable::parse(&b.bytes).unwrap();
+    assert!(exe.hunks.len() >= 2);
+}
+
+#[test]
+fn the_same_program_is_refused_for_the_default_68000() {
+    let p = Project::new("cpu000");
+    p.file("main.s", PROGRAM_020);
+    let err = p.build(LAYOUT, "demo").unwrap_err();
+    assert!(err.contains("main.s") || err.contains("layout"), "{err}");
+}
+
+#[test]
+fn a_console_with_a_68000_board_refuses_a_68020() {
+    let p = Project::new("cpubad");
+    p.file("main.s", PROGRAM);
+    let layout = "machine = \"genesis\"\ncpu = \"68020\"\n[[input]]\nasm = \"main.s\"\n";
+    let err = p.build(layout, "demo.bin").unwrap_err();
+    assert!(err.contains("68000"), "{err}");
+}
+
+#[test]
+fn an_unknown_cpu_is_named() {
+    let p = Project::new("cpuunk");
+    p.file("main.s", PROGRAM);
+    let layout = "machine = \"amiga\"\ncpu = \"68050\"\n[[input]]\nasm = \"main.s\"\n";
+    let err = p.build(layout, "demo").unwrap_err();
+    assert!(err.contains("68050"), "{err}");
+}
