@@ -33,7 +33,9 @@ jobs:
             target/release/rctape
             target/release/rctape.exe
             target/release/rcsnap
+            target/release/rcrom
             target/release/rcsnap.exe
+            target/release/rcrom.exe
             target/release/rcld
             target/release/rcld.exe
           if-no-files-found: ignore

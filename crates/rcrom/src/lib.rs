@@ -1,0 +1,54 @@
+//! Mega Drive and PC Engine ROM images: what is in them, and the repairs that are safe to make.
+//!
+//! Every layout fact here is marked with where it comes from. `[H]` is the public documentation recalled (the Sega Mega Drive
+//! header at `$100`, the Super Magic Drive `.smd` interleave); nothing here is read from another emulator's source.
+#![forbid(unsafe_code)]
+
+pub mod md;
+pub mod pce;
+
+/// What `info` knows about a file: ordered `(label, value)` pairs, and free text notes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Info {
+    pub kind: &'static str,
+    pub fields: Vec<(String, String)>,
+    pub notes: Vec<String>,
+}
+
+impl Info {
+    pub(crate) fn field(&mut self, k: &str, v: impl Into<String>) {
+        self.fields.push((k.to_string(), v.into()));
+    }
+}
+
+/// Decides what a file is by its content, then by its extension (`ext` lower case, without the dot).
+#[must_use]
+pub fn detect(bytes: &[u8], ext: &str) -> Option<&'static str> {
+    if md::is_smd(bytes) {
+        return Some("md-smd");
+    }
+    if md::has_header(bytes) {
+        return Some("md");
+    }
+    match ext {
+        "pce" | "tg16" => Some("pce"),
+        "md" | "gen" | "bin" | "smd" => Some("md"),
+        _ => None,
+    }
+}
+
+/// Reads an ASCII field of a header: printable bytes kept, the rest dropped, trailing blanks removed.
+pub(crate) fn text(b: &[u8]) -> String {
+    let s: String = b
+        .iter()
+        .map(|&c| {
+            if (0x20..0x7F).contains(&c) {
+                c as char
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    s.trim().to_string()
+}

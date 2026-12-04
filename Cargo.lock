@@ -653,6 +653,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcrom"
+version = "0.6.4"
+dependencies = [
+ "clap",
+ "rc-common",
+]
+
+[[package]]
 name = "rcsnap"
 version = "0.6.4"
 dependencies = [
