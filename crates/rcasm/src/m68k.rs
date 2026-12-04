@@ -23,6 +23,7 @@
 use crate::asm::Files;
 use crate::expr::{self, EvalError, Scope};
 use crate::text::{matching_paren, split_top, strip_comment};
+pub use ::m68k::Model;
 use rc_common::Diag;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -2383,10 +2384,21 @@ pub fn assemble_m68k_object(
     opts: &M68kOptions,
     files: &dyn Files,
 ) -> Result<rc_common::obj::Object, Vec<Diag>> {
+    assemble_m68k_object_for(m68k::Model::M68000, name, source, opts, files)
+}
+
+/// [`assemble_m68k_object`] for a processor of the 68000 family.
+pub fn assemble_m68k_object_for(
+    model: m68k::Model,
+    name: &str,
+    source: &str,
+    opts: &M68kOptions,
+    files: &dyn Files,
+) -> Result<rc_common::obj::Object, Vec<Diag>> {
     let mut o = opts.clone();
     o.object = true;
     o.relocatable = false;
-    let asm = assemble_m68k(name, source, &o, files)?;
+    let asm = assemble_m68k_for(model, name, source, &o, files)?;
     asm.object
         .ok_or_else(|| vec![Diag::new(name, 0, "internal error: no object was built")])
 }
