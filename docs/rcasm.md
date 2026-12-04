@@ -215,7 +215,25 @@ target is in another section or an import, a relative one (`bsr.w ext`: the valu
 A short branch (`.s`) must stay inside the section; to anything else write `.w`. A constant is required where the instruction encodes it (a `moveq` value, a shift count, a `trap` number): an address or an import there is an error.
 ## The 68000 family (`--cpu 68008|68010|68020|68030|68040`)
 
-`--cpu 68000` is the base set; `68008` is the same instruction set. Since 2026-12-04 `--cpu 68010` also assembles `movec`, `moves`, `rtd`, `bkpt` and `move ccr,<ea>`;
-`movec` knows the control registers of the later models (`cacr`, `caar`, `msp`, `isp`, and for the 68040 `tc`, `itt0/1`, `dtt0/1`, `mmusr`, `urp`, `srp`) and every instruction is checked by decoding it with `rc-m68k`'s
-disassembler for the chosen model, so a register or instruction the processor lacks is refused (`this combination of operands is not a 68040 instruction`; a mnemonic of a later model says which `--cpu` it needs).
-Not yet: the 68020's full-format addressing modes and instructions, the 68040's `move16`/`cinv`/`cpush`/`pflush`/`ptest`, and the FPU and PMMU mnemonics.
+`--cpu 68000` is the base set and `68008` the same instruction set on an 8-bit bus. Every instruction is checked by decoding it with
+`rc-m68k`'s disassembler for the chosen processor, so what the chip does not have (a register, an addressing mode, an instruction) is refused:
+`this combination of operands is not a 68040 instruction`; a mnemonic of a later processor says which `--cpu` it needs.
+
+* **68010:** `movec` (control registers `sfc dfc usp vbr`, and on later processors `cacr caar msp isp`, on the 68040 `tc itt0 itt1 dtt0 dtt1 mmusr urp srp`), `moves`, `rtd`, `bkpt`, `move ccr,<ea>`.
+* **68020 and later:**
+  * Full-format addressing: `(bd,an,xn.l*4)`, `([bd,an,xn],od)` pre-indexed, `([bd,an],xn,od)` post-indexed, `([bd,an])`, with `zan0`-`zan7` and `zpc` for a suppressed base and `.w`/`.l` after a displacement to say its size
+    (`($10.l,a0)`; without it a displacement is a word when it fits and a long otherwise, and a displacement not yet known when the size is settled is a word: write `.l`).
+    A displacement from `pc` is the address it points at, as in the brief format (`(label,pc,d0.w)`); with `zpc` it is a plain number.
+    `(an,xn)` and `(bd,an)` in parentheses are the full format (four bytes or more); `0(an,xn)` and `d(an)` are the short forms. The brief format takes a scale too: `4(a0,d1.w*2)`.
+  * `bra.l`/`bsr.l`/`bcc.l` (32-bit displacement), `chk.l`, `link.l`, `extb.l`, `trapcc` (`.w`, `.l` with `#value`), `cas`, `cas2 dc1:dc2,du1:du2,(rn1):(rn2)`, `chk2`, `cmp2`, `pack`, `unpk`,
+    `mulu.l`/`muls.l` (`ea,dl` or `ea,dh:dl`), `divu.l`/`divs.l` (`ea,dq` or `ea,dr:dq`), `divul.l`/`divsl.l`, the bit field group (`bfextu (a0){4:8},d1`, `bfins d1,(a0){d2:d3}`, offsets and widths a number or a data register).
+  * `.org` may be anywhere in the 32-bit space.
+* **FPU (68881/68882 from `--cpu 68020`, the 68040's own):** `fmove` and every arithmetic opmode with `.b .w .l .s .d .x .p` sources (a lone register operand of a monadic operation is source and destination: `fabs.x fp1`),
+  `fsincos`, `fmovecr`, `fmove` to control registers and `fmovem` (`fmovem.x fp0-fp3,-(a7)`, a data register as a dynamic list, `fmovem.l fpcr/fpsr,<ea>`), `fbcc.w/.l`, `fdbcc`, `fscc`, `ftrapcc`, `fnop`, `fsave`, `frestore`;
+  immediates may be decimal (`fmove.s #1.5,fp0`, `fmove.d #2.0,fp0`, `fmove.x #1.0,fp0`) or the raw bits (`#$3fc00000`; double 16, extended and packed 24 hex digits). The conditions are the 32 of the 68881 manual (`eq ogt oge olt ole ogl or un ueq ugt uge ult ule ne t sf seq gt ge lt le gl gle ngle ngl nle nlt nge ngt sne st`, `f`).
+  `fsmove`, `fdmove` and the other single/double forms (`fsadd`, `fdmul`...) are the 68040's.
+* **68030 PMMU:** `pmove`/`pmovefd` (`tc srp crp tt0 tt1 psr`), `ploadr`/`ploadw`, `pflusha`, `pflush fc,#mask[,ea]`, `ptestr`/`ptestw fc,ea,#level[,an]` (function codes `sfc dfc #n dn`).
+* **68040:** `move16` (all five forms), `cinvl/p/a`, `cpushl/p/a` (`dc ic bc`), `pflushn`, `pflush`, `pflushan`, `pflusha`, `ptestr`/`ptestw (an)`.
+
+How it is tested: `crates/rcasm/tests/m68020.rs` takes every 16-bit opcode word with random extension words, disassembles it with `rc-m68k` for the 68020, 68030 and 68040, assembles the text again and requires the same
+instruction back (unused bits of an extension word do not survive; combinations that are no instruction, such as `add.b d0,d(pc)`, are refused). The encodings of the examples in the tests were worked out from the processor manuals.

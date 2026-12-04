@@ -8,7 +8,7 @@ use std::process::ExitCode;
 #[command(
     name = "rcasm",
     version,
-    about = "Two-pass assembler for the 6502, the Z80 and the 68000",
+    about = "Two-pass assembler for the 6502, the Z80, the 65816, the SPC700, the HuC6280 and the 68000 family (68000 to 68040)",
     long_about = "Two-pass assembler for the 6502 and the Z80 with one shared syntax.\n\n\
         Labels (`name:`, local `@name`), `=`/`equ`, expressions, .org .byte .word .text .fill .align \
         .incbin .include .macro/.endm .if/.else/.endif .cpu .illegal .assert .error, `;` comments.\n\
@@ -18,7 +18,7 @@ struct Cli {
     /// The source file.
     source: PathBuf,
 
-    /// CPU: 6502 (also 6510, 8502) or z80. A `.cpu` directive in the source can say it instead.
+    /// CPU: 6502 (also 6510, 8502), z80, huc6280, 65816, spc700 or 68000, 68008, 68010, 68020, 68030, 68040. A `.cpu` directive in the source can say it instead.
     #[arg(long, short = 'c')]
     cpu: Option<String>,
 

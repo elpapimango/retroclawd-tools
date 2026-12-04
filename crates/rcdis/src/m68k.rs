@@ -9,14 +9,14 @@
 
 use crate::Disassembly;
 use rcasm::Files;
-use rcasm::m68k::{M68kOptions, assemble_m68k};
+use rcasm::m68k::{M68kOptions, assemble_m68k_for};
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::Path;
 
 pub struct M68kDisOptions {
-    /// The processor: the 68000 and 68008 share one instruction set and their text is checked by assembling it again;
-    /// the 68010 to 68040 use `rc-m68k`'s disassembler and the text is not checked yet (`rcasm` assembles the 68000 only).
+    /// The processor. The 68000 and 68008 are disassembled by `mc68000`, the 68010 to 68040 by `rc-m68k`; every
+    /// instruction is checked by assembling it again with `rcasm` for the same processor.
     pub model: m68k::Model,
     /// The address of the first byte (even).
     pub org: u32,
@@ -39,16 +39,20 @@ enum Item {
 }
 
 /// Whether `text` assembles at `addr` to exactly `bytes`.
-fn reassembles(text: &str, addr: u32, bytes: &[u8]) -> bool {
+fn reassembles(model: m68k::Model, text: &str, addr: u32, bytes: &[u8]) -> bool {
     let source = format!("    .org ${addr:x}\n    {text}\n");
-    assemble_m68k("check", &source, &M68kOptions::default(), &NoFiles)
+    assemble_m68k_for(model, "check", &source, &M68kOptions::default(), &NoFiles)
         .is_ok_and(|a| a.image() == bytes)
 }
 
 fn is_branch(mnemonic: &str) -> bool {
     let stem = mnemonic.split('.').next().unwrap_or(mnemonic);
-    (stem.starts_with('b') && !matches!(stem, "bchg" | "bclr" | "bset" | "btst"))
+    (stem.starts_with('b')
+        && !matches!(stem, "bchg" | "bclr" | "bset" | "btst" | "bkpt")
+        && !stem.starts_with("bf"))
         || stem.starts_with("db")
+        || stem.starts_with("fb")
+        || stem.starts_with("fdb")
 }
 
 /// The address a branch or PC-relative operand of `text` names, if any.
@@ -131,7 +135,7 @@ pub fn disassemble_m68k(image: &[u8], opts: &M68kDisOptions) -> Result<Disassemb
         let word = |at: usize| u16::from_be_bytes([image[at], image[at + 1]]);
         if text.starts_with("dc.")
             || len == 0
-            || (base_set && !reassembles(&text, addr, &image[pos..pos + len]))
+            || !reassembles(opts.model, &text, addr, &image[pos..pos + len])
         {
             // A word that is data, or that the assembler would write differently: keep the word as it is. The next
             // word may start an instruction again.
@@ -163,15 +167,10 @@ pub fn disassemble_m68k(image: &[u8], opts: &M68kDisOptions) -> Result<Disassemb
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "; rcdis: {}, {} bytes at ${:06X}{}",
+        "; rcdis: {}, {} bytes at ${:06X}",
         model_name(opts.model),
         image.len(),
-        opts.org,
-        if base_set {
-            ""
-        } else {
-            " (not checked by assembling it again)"
-        }
+        opts.org
     );
     let _ = writeln!(out, "    .org ${:x}", opts.org);
     let (mut instructions, mut data_bytes) = (0usize, 0usize);

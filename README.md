@@ -24,7 +24,7 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Sharp X68000 | 68000 | `x68000` | `.x` executable, `.xdf` floppy with a Human68k filesystem |
 | Sega Mega-CD | 68000 x 2 | `segacd` | `.iso` data disc (system area, ISO 9660) |
 
-Not yet: assembling for the 68008-68040 / FPU / PMMU (`rcasm --cpu 68010` adds `movec`, `moves`, `rtd`, `bkpt`; `rcdis` already reads the whole family), Mega-CD audio tracks and CHD output from `rcld` (use `rcchd createcd`). See `docs/` and
+Not yet: `rcld` targets for the 68010-68040 (the assembler takes `--cpu 68000|68008|68010|68020|68030|68040` with the FPU and PMMU), Mega-CD audio tracks and CHD output from `rcld` (use `rcchd createcd`). See `docs/` and
 the plans under `docs/superpowers/plans/`.
 
 ## The tools
@@ -32,10 +32,10 @@ the plans under `docs/superpowers/plans/`.
 | Tool | What it does |
 |---|---|
 | [`rcb`](docs/rcb.md) | the **project driver**: `rcb new`, `build`, `check`, `run`, `debug`, `clean`, `targets` over an `rcb.toml` |
-| [`rcasm`](docs/rcasm.md) | assembler: 6502, Z80, HuC6280, 65816, SPC700, 68000. Flat images, `.prg`, relocatable objects (`.rco`, also for the 68000), symbol files, listings, debug info; ca65-style scopes, unnamed labels, `.repeat`, `.define`, `.struct`, `.enum`, macros with `.local`, conditionals |
+| [`rcasm`](docs/rcasm.md) | assembler: 6502, Z80, HuC6280, 65816, SPC700 and the 68000 family (68000, 68008, 68010, 68020, 68030, 68040 with FPU and PMMU). Flat images, `.prg`, relocatable objects (`.rco`, also for the 68000), symbol files, listings, debug info; ca65-style scopes, unnamed labels, `.repeat`, `.define`, `.struct`, `.enum`, macros with `.local`, conditionals |
 | [`rcar`](docs/rcar.md) | object libraries (`.rca`): create, list, extract, add, delete |
 | [`rcld`](docs/rcld.md) | linker and packager: places sources, objects, libraries and binaries by a TOML layout (or an ld65 `.cfg`), checks overlaps and regions, writes every image above |
-| [`rcdis`](docs/rcdis.md) | disassembler (6502, Z80, HuC6280, 65816, SPC700, 68000; also 68008, 68010, 68020, 68030 and 68040 through `rc-m68k`, those without the assemble-it-back check yet); the output of the others assembles back to the same bytes; linear or following flow |
+| [`rcdis`](docs/rcdis.md) | disassembler (6502, Z80, HuC6280, 65816, SPC700 and the 68000 family: 68000, 68008, 68010, 68020, 68030, 68040 with the 68881/68882/68040 FPU and the PMMU) whose output assembles back to the same bytes; linear or following flow |
 | [`rcasset`](docs/rcasset.md) | PNG to NES / SNES / Mega Drive / PC Engine tiles, SNES and Mega Drive palettes, the Spectrum screen |
 | [`rcdisk`](docs/rcdisk.md) | disk images: Commodore `.d64/.d71/.d81`, CPC / +3 `.dsk`, Atari ST `.st/.msa` and hard disks, Atari `.atr` |
 | [`rctape`](docs/rctape.md) | tape images: Spectrum `.tzx/.tap`, C64 `.t64/.tap`, VIC-20, C16/Plus4 |
