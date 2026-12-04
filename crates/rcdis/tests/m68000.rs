@@ -220,7 +220,7 @@ fn the_later_models_use_the_family_disassembler() {
     assert!(src.contains("movec d0,vbr"), "{src}");
     assert!(src.contains("rts"), "{src}");
     assert!(
-        src.starts_with("; rcdis: 68010, 6 bytes at $001000 (not checked by assembling it again)"),
+        src.starts_with("; rcdis: 68010, 6 bytes at $001000"),
         "{src}"
     );
     assert!(dis(m68k::Model::M68000, 0x1000, &[0x4E7B, 0x0801]).contains("dc.w"));
@@ -258,4 +258,56 @@ fn cpu_names() {
     assert_eq!(parse_model("m68030"), Some(m68k::Model::M68030));
     assert_eq!(parse_model("68k"), Some(m68k::Model::M68000));
     assert_eq!(parse_model("68060"), None);
+}
+
+/// The 68010 to 68040 disassemblies are checked by assembling them again, as the 68000's: random bytes (noise and
+/// opcode-shaped words, line F included) come back unchanged whatever the model.
+#[test]
+fn the_later_models_assemble_back_to_themselves() {
+    let mut state = 0x0123_4567_89AB_CDEFu64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for model in [
+        m68k::Model::M68010,
+        m68k::Model::M68020,
+        m68k::Model::M68030,
+        m68k::Model::M68040,
+    ] {
+        for round in 0..20u32 {
+            let len = 2 + (next() % 3000) as usize;
+            let image: Vec<u8> = (0..len)
+                .map(|i| {
+                    if round % 2 == 0 || i % 2 == 1 {
+                        next() as u8
+                    } else {
+                        [0x4E, 0x30, 0x20, 0x60, 0xF2, 0xE9, 0xF6, 0x0C][(next() % 8) as usize]
+                    }
+                })
+                .collect();
+            let org = 0x2000 * (round % 5);
+            let o = M68kDisOptions {
+                model,
+                org,
+                comments: false,
+            };
+            let d = disassemble_m68k(&image, &o).unwrap();
+            let again = rcasm::m68k::assemble_m68k_for(
+                model,
+                "t.s",
+                &d.source,
+                &M68kOptions::default(),
+                &NoFiles,
+            )
+            .unwrap_or_else(|e| panic!("{model:?} round {round}: {}", e[0]))
+            .image();
+            assert!(
+                same_image(&again, &image),
+                "{model:?} round {round}: the image does not come back"
+            );
+        }
+    }
 }

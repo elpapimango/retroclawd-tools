@@ -119,6 +119,8 @@ enum Def {
 
 #[derive(Clone, Debug)]
 enum Op {
+    /// The 68020 full format and scaled index (`ext020`).
+    Full(Box<ext020::FullEa>),
     Dn(u8),
     An(u8),
     Ind(u8),
@@ -138,6 +140,9 @@ enum Op {
     /// An expression with no marking: an absolute long as an operand, the target of a branch.
     Bare(String),
 }
+
+mod ext020;
+mod fpu;
 
 #[derive(Clone, Debug)]
 enum Ext {
@@ -168,6 +173,11 @@ struct Asm<'a> {
     /// Autobranch decisions of pass 1, by order of occurrence; pass 2 follows them.
     branch_short: Vec<bool>,
     branch_seen: usize,
+    /// Sizes chosen in pass 1 for the displacements of full-format addresses, and how many pass 2 has read.
+    full_long: std::cell::RefCell<Vec<bool>>,
+    full_seen: Cell<usize>,
+    /// The mnemonic as written, with its size suffix (`fadd.x`).
+    word: String,
     errors: Vec<Diag>,
     listing: Vec<M68kListing>,
     unresolved: Cell<bool>,
@@ -345,6 +355,9 @@ fn parse_op(text: &str) -> Result<Op, String> {
     if let Some(r) = register(t) {
         return Ok(r);
     }
+    if let Some(full) = ext020::parse_full(t) {
+        return full;
+    }
     if let Some(rest) = t.strip_prefix('#') {
         return Ok(Op::Imm(rest.trim().to_string()));
     }
@@ -391,7 +404,9 @@ fn parse_op(text: &str) -> Result<Op, String> {
                             let (r, long) = index_register(parts[1]).ok_or_else(|| {
                                 format!("\"{}\" is not an index register", parts[1].trim())
                             })?;
-                            return Ok(Op::Idx(disp.to_string(), a, r, long));
+                            // `(an,xn)` without a displacement: the full format on a 68020 and later
+                            let shown = if prefix.is_empty() { "" } else { disp };
+                            return Ok(Op::Idx(shown.to_string(), a, r, long));
                         }
                     }
                 }
@@ -463,6 +478,9 @@ impl<'a> Asm<'a> {
             autobranch: false,
             branch_short: Vec::new(),
             branch_seen: 0,
+            full_long: std::cell::RefCell::new(Vec::new()),
+            full_seen: Cell::new(0),
+            word: String::new(),
             errors: Vec::new(),
             listing: Vec::new(),
             unresolved: Cell::new(false),
@@ -634,6 +652,14 @@ impl<'a> Asm<'a> {
             }
         };
         Ok(match op {
+            Op::Full(f) => {
+                if self.model < m68k::Model::M68020
+                    && let Some(plain) = f.as_plain()
+                {
+                    return self.ea(&plain, sz, at, ipc);
+                }
+                return self.full_ea(f, at, ipc);
+            }
             Op::Dn(n) => (*n as u16, vec![]),
             Op::An(n) => (8 | *n as u16, vec![]),
             Op::Ind(n) => (0x10 | *n as u16, vec![]),
@@ -649,7 +675,11 @@ impl<'a> Asm<'a> {
                 };
                 (0x28 | *n as u16, vec![Ext::W(w)])
             }
+            Op::Idx(e, n, reg, long) if e.is_empty() && self.model >= m68k::Model::M68020 => {
+                return self.full_ea(&ext020::FullEa::null_index(*n, *reg, *long), at, ipc);
+            }
             Op::Idx(e, n, reg, long) => {
+                let e = if e.is_empty() { "0" } else { e };
                 let (v, r) = self.abs_field(e, ipc, 1, 1)?;
                 let w = if r && obj {
                     ((*reg as u16) << 12) | ((*long as u16) << 11) | (v as u8 as u16)
@@ -903,6 +933,7 @@ impl Asm<'_> {
                 | Op::Pre(_)
                 | Op::Disp(..)
                 | Op::Idx(..)
+                | Op::Full(..)
                 | Op::AbsW(_)
                 | Op::AbsL(_)
                 | Op::Bare(_)
@@ -917,7 +948,15 @@ impl Asm<'_> {
         raw: &[&str],
         pc: i64,
     ) -> Result<Insn, String> {
-        let ops: Vec<Op> = raw.iter().map(|r| parse_op(r)).collect::<Result<_, _>>()?;
+        // the coprocessor mnemonics parse their own operands (a register list may be empty)
+        let own = self.model >= m68k::Model::M68020 && (mn.starts_with('f') || mn.starts_with('p'));
+        let ops: Vec<Op> = raw
+            .iter()
+            .map(|r| match parse_op(r) {
+                Err(_) if own => Ok(Op::Bare(r.to_string())),
+                other => other,
+            })
+            .collect::<Result<_, _>>()?;
         let need = |n: usize| -> Result<(), String> {
             if ops.len() == n {
                 Ok(())
@@ -929,6 +968,16 @@ impl Asm<'_> {
             }
         };
         let size_w = |s: Option<Sz>| Self::size(s, Sz::W);
+        if self.model >= m68k::Model::M68020
+            && let Some(r) = self.instruction_020(mn, sz, &ops, raw, pc)
+        {
+            return r;
+        }
+        if self.model >= m68k::Model::M68020
+            && let Some(r) = self.instruction_fpu(raw, pc)
+        {
+            return r;
+        }
         match mn {
             "movec" => {
                 self.need_model(mn, m68k::Model::M68010)?;
@@ -1906,8 +1955,16 @@ impl Asm<'_> {
                     return Err(".org has no meaning in a relocatable program".to_string());
                 }
                 let v = self.number(operands, pc)?;
-                if !(0..=0xFF_FFFF).contains(&v) {
-                    return Err(format!(".org {v:#X} is beyond the 24-bit address space"));
+                let top = if self.model >= m68k::Model::M68020 {
+                    0xFFFF_FFFF
+                } else {
+                    0xFF_FFFF
+                };
+                if !(0..=top).contains(&v) {
+                    return Err(format!(
+                        ".org {v:#X} is beyond the {}-bit address space",
+                        if top > 0xFF_FFFF { 32 } else { 24 }
+                    ));
                 }
                 if self.org.is_some() || self.off != [0, 0, 0] {
                     return Err(".org must come first, once".to_string());
@@ -2010,7 +2067,7 @@ impl Asm<'_> {
         if self.off[self.sec as usize] % 2 == 1 {
             return Err("an instruction at an odd address: put .even before it".to_string());
         }
-        let _ = word;
+        self.word = word.to_string();
         let raw: Vec<&str> = split_top(operands);
         let insn = self.instruction(stem, sz, &raw, pc)?;
         let (parts, marks) = self.build(&insn, pc)?;
@@ -2255,6 +2312,7 @@ pub fn assemble_m68k_for(
     asm.off = [0; 3];
     asm.sec = Sec::Text;
     asm.branch_seen = 0;
+    asm.full_seen.set(0);
     asm.org = None;
     for l in &lines {
         asm.statement(l);
