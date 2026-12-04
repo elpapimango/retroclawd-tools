@@ -1,0 +1,31 @@
+# rcrom
+
+Look inside and fix Mega Drive and PC Engine ROM images.
+
+```
+rcrom info game.md          # header: titles, serial, region, ranges, SRAM, checksum (ok / differs)
+rcrom info game.smd         # an interleaved .smd is shown de-interleaved
+rcrom fix game.md [-o out.md] [--rom-end] [--force]
+rcrom convert game.smd game.md      # .smd -> plain ROM
+rcrom convert game.md game.smd      # plain ROM -> .smd
+rcrom info game.pce         # size, banks, copier header, reset vector
+rcrom strip game.pce out.pce        # remove a 512-byte copier header
+```
+
+The kind of a file is decided by its content (`SEGA` at `$100`, the `.smd` header bytes `$AA $BB`), then by its extension.
+
+## Mega Drive
+
+The header is 256 bytes at `$100`. The checksum (`$18E`) is the sum modulo 65536 of the big-endian words from `$200` to the ROM end the header
+gives (`$1A4`), or to the end of the file when that end is outside it. `fix` writes it (in place without `-o`, which keeps the file's name; a copy with
+`-o`). `--rom-end` also sets the header's ROM end to the last byte of the file. An `.smd` input is fixed de-interleaved and written back interleaved.
+
+A Super Magic Drive file is a 512-byte header (byte 1 `$03`, bytes 8-9 `$AA $BB`) and 16 KiB blocks, each holding the odd bytes of the block's ROM in its first
+half and the even bytes in its second.
+
+## PC Engine
+
+A HuCard image is a multiple of 8 KiB; some dumps carry a 512-byte copier header in front, which `strip` removes. `info` shows the reset vector (the last two
+bytes of the first bank, little endian, which must lie in `$E000-$FFFF`).
+
+Layout facts are the public documentation recalled (`[H]`); nothing was read from another emulator's source.

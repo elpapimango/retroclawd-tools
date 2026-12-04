@@ -39,6 +39,7 @@ the plans under `docs/superpowers/plans/`.
 | [`rcasset`](docs/rcasset.md) | PNG to NES / SNES / Mega Drive / PC Engine tiles, SNES and Mega Drive palettes, the Spectrum screen |
 | [`rcdisk`](docs/rcdisk.md) | disk images: Commodore `.d64/.d71/.d81`, CPC / +3 `.dsk`, Atari ST `.st/.msa` and hard disks, Atari `.atr` |
 | [`rctape`](docs/rctape.md) | tape images: Spectrum `.tzx/.tap`, C64 `.t64/.tap`, VIC-20, C16/Plus4 |
+| [`rcrom`](docs/rcrom.md) | Mega Drive and PC Engine ROMs: header and checksum info and repair, `.smd` conversion, copier header strip |
 | [`rcsnap`](docs/rcsnap.md) | snapshots and cartridges: Spectrum `.z80/.sna/.szx`, ZX81, CPC `.sna/.cpr`, C64 `.crt` |
 | [`rcchd`](docs/rcchd.md) | CHD files like `chdman`: CD, hard disk, DVD, raw; verified against chdman 0.289 |
 
