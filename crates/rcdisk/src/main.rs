@@ -21,6 +21,20 @@ struct Cli {
     command: Command,
 }
 
+/// `rcdisk backup ...`
+#[derive(Subcommand)]
+enum BackupCommand {
+    /// Write an empty, formatted backup RAM: `mcd` (8 KiB) or `pce` (2 KiB).
+    New {
+        kind: String,
+        out: PathBuf,
+        #[arg(long)]
+        force: bool,
+    },
+    /// Say what the file is: kind, size, formatted or not, free space, bytes of saved data.
+    Info { file: PathBuf },
+}
+
 /// `rcdisk hd ...`: Atari ST hard disk images (an AHDI root sector, FAT16 partitions).
 #[derive(Subcommand)]
 enum HdCommand {
@@ -72,6 +86,11 @@ enum HdCommand {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Console backup RAM files (Mega-CD internal RAM, PC Engine backup RAM): make an empty formatted one, show what a file is.
+    Backup {
+        #[command(subcommand)]
+        action: BackupCommand,
+    },
     /// Atari ST hard disk images: AHDI partitions with FAT16.
     Hd {
         #[command(subcommand)]
@@ -413,8 +432,50 @@ fn run_hd(action: HdCommand) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn run_backup(action: BackupCommand) -> Result<ExitCode, String> {
+    use rcdisk::backup::{self, Kind};
+    match action {
+        BackupCommand::New { kind, out, force } => {
+            let bytes = backup::new(Kind::parse(&kind)?);
+            write_file(&out, &bytes, force)?;
+            rc_common::err(&format!(
+                "rcdisk: {} ({} bytes, formatted)\n",
+                out.display(),
+                bytes.len()
+            ));
+        }
+        BackupCommand::Info { file } => {
+            let bytes =
+                std::fs::read(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+            let i = backup::info(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+            let mut t = format!(
+                "kind:       {}\nsize:       {} bytes\nformatted:  {}\nsaved data: {} non-zero bytes (entries are not parsed)\n",
+                if i.kind == Kind::MegaCd {
+                    "Mega-CD backup RAM"
+                } else {
+                    "PC Engine backup RAM"
+                },
+                i.size,
+                if i.formatted { "yes" } else { "no" },
+                i.data_bytes
+            );
+            if let Some(f) = i.free_blocks {
+                t.push_str(&format!(
+                    "free blocks: {f} (header word, meaning unconfirmed)\n"
+                ));
+            }
+            if let Some(f) = i.free_bytes {
+                t.push_str(&format!("free bytes: {f}\n"));
+            }
+            rc_common::out(&t);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run(cli: Cli) -> Result<ExitCode, String> {
     match cli.command {
+        Command::Backup { action } => return run_backup(action),
         Command::Hd { action } => return run_hd(action),
         Command::Formats => {
             for (name, text) in FORMATS {
