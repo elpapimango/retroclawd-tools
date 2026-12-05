@@ -16,7 +16,7 @@ use crate::Build;
 use crate::layout::Layout;
 use amiga::adf::{self, Adf, Fs};
 use amiga::hunk::{Executable, Hunk, Kind, Memory, Reloc};
-use rcasm::m68k::{M68kOptions, assemble_m68k, symbols_text};
+use rcasm::m68k::{M68kOptions, assemble_m68k_for, symbols_text};
 use std::path::{Path, PathBuf};
 
 fn resolve(base: &Path, p: &str) -> PathBuf {
@@ -90,7 +90,14 @@ pub(crate) fn assemble_68000(
         include_dirs: vec![base.to_path_buf()],
         defines,
     };
-    let asm = assemble_m68k("layout", &text, &opts, &rcasm::DiskFiles).map_err(|errors| {
+    let asm = assemble_m68k_for(
+        crate::m68k_model(layout)?,
+        "layout",
+        &text,
+        &opts,
+        &rcasm::DiskFiles,
+    )
+    .map_err(|errors| {
         errors
             .iter()
             .map(|d| d.to_string())

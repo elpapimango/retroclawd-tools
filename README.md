@@ -20,7 +20,7 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Super Nintendo | 65816 (+ SPC700 code) | `snes` | `.sfc` LoROM, HiROM, ExHiROM |
 | Sega Mega Drive | 68000 | `genesis` | `.md` ROM with vectors, header, checksum |
 | SNK Neo Geo | 68000 | `neogeo` | cartridge set `.zip` |
-| Amiga | 68000 | `amiga` | hunk executable, `.adf` disk |
+| Amiga | 68000-68040 | `amiga` | hunk executable, `.adf` disk |
 | Sharp X68000 | 68000 | `x68000` | `.x` executable, `.xdf` floppy with a Human68k filesystem |
 | Sega Mega-CD | 68000 x 2 | `segacd` | `.iso` data disc (system area, ISO 9660) |
 

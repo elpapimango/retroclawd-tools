@@ -242,6 +242,7 @@ kept and only the checksum is fixed. A missing vector label points at the reset 
 A relocatable 68000 program (sections `.text`, `.data`, `.bss`, as for the Atari ST) written as a hunk executable (no extension or `.exe`) or on an ADF disk (`.adf`: the program, `s/startup-sequence`, the files of `[[file]]`,
 a standard boot block). The text is the `CODE` hunk, the data the `DATA` hunk, the bss the `BSS` hunk; every address in the program points into its hunk and is listed in that hunk's `RELOC32`. `[options]`: `memory`
 (`any`, `chip`, `fast`), `hunk_symbols`, `fs` (`ofs`/`ffs`), `bootable`, `disk_name`, `file_name`, `startup`. A program starts at the first byte of its first hunk, so `entry` must be the first label.
+`cpu = "68020"` (also `68010`, `68030`, `68040`, `68000` by default) at the top of the layout assembles the sources for that processor (68020 addressing modes, bit fields, 64-bit multiply, FPU and 68030 PMMU mnemonics, the 68040's `move16`/`cinv`/`cpush`); the Atari ST, the X68000 (68000 or 68030) and `machine = "generic"` take it too, the Mega Drive, Neo Geo and Mega-CD boards have a 68000 and refuse the others.
 Facts the Amiga machine has not confirmed yet (the boot block code, the hunk subset) are `[H?]` in `rc-amiga`. `rcld template amiga`.
 
 ## X68000 (`machine = "x68000"`)

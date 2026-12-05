@@ -135,6 +135,26 @@ fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
 }
 
 /// The layouts of the 68000 machines: their sources are assembled by the 68000 back end.
+/// The processor a 68k layout is built for: `cpu = "68020"` and so on, the 68000 when it says nothing. The consoles whose
+/// board has a 68000 refuse the others.
+pub(crate) fn m68k_model(layout: &Layout) -> Result<rcasm::m68k::Model, String> {
+    use rcasm::m68k::Model;
+    let Some(name) = layout.cpu.as_deref() else {
+        return Ok(Model::M68000);
+    };
+    let model = rcasm::m68k::parse_model(name)
+        .ok_or_else(|| format!("cpu \"{name}\": 68000, 68008, 68010, 68020, 68030 or 68040"))?;
+    match layout.machine {
+        Machine::Genesis | Machine::NeoGeo | Machine::SegaCd if model != Model::M68000 => {
+            Err(format!("cpu \"{name}\": this machine's board has a 68000"))
+        }
+        Machine::X68000 if !matches!(model, Model::M68000 | Model::M68030) => Err(format!(
+            "cpu \"{name}\": the X68000 has a 68000 (X68030: 68030)"
+        )),
+        _ => Ok(model),
+    }
+}
+
 pub(crate) fn is_68k(layout: &Layout) -> bool {
     matches!(
         layout.machine,
@@ -145,7 +165,10 @@ pub(crate) fn is_68k(layout: &Layout) -> bool {
             | Machine::NeoGeo
             | Machine::SegaCd
     ) || (layout.machine == Machine::Generic
-        && matches!(layout.cpu.as_deref(), Some("68000" | "m68000" | "68k")))
+        && layout
+            .cpu
+            .as_deref()
+            .is_some_and(|c| rcasm::m68k::parse_model(c).is_some()))
 }
 
 /// The inputs that go through the linker (`src`, `obj`, `lib`), in order.
@@ -198,7 +221,13 @@ pub(crate) fn link_inputs(
                         include_dirs: vec![base.to_path_buf()],
                         ..rcasm::m68k::M68kOptions::default()
                     };
-                    rcasm::m68k::assemble_m68k_object(&name, &text, &opts, &rcasm::DiskFiles)
+                    rcasm::m68k::assemble_m68k_object_for(
+                        m68k_model(layout)?,
+                        &name,
+                        &text,
+                        &opts,
+                        &rcasm::DiskFiles,
+                    )
                 } else {
                     let opts = rcasm::Options {
                         cpu,
@@ -640,6 +669,9 @@ pub fn build(
         merged.region.extend(cfg.regions);
         merged.segment.extend(cfg.segments);
         return build(&merged, base, output, cli_defines);
+    }
+    if is_68k(layout) {
+        m68k_model(layout)?;
     }
     if layout.machine == Machine::AtariSt {
         return atari::build(layout, base, output, cli_defines);
