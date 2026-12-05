@@ -94,6 +94,19 @@ The file system is CP/M's: 8.3 names (upper case), user areas 0-15 (`3:NAME.EXT`
 * `convert` to or from a CP/M disk goes file by file: names are made to fit (8.3, `_` for anything else, `~1` for
   clashes -- reported), headers are dropped (the data is kept).
 
+## Console backup RAM (`rcdisk backup`)
+
+```
+rcdisk backup new mcd saves/segacd-backup.brm     # empty, formatted Mega-CD internal RAM (8 KiB)
+rcdisk backup new pce saves/pcengine-backup.bin   # empty, formatted PC Engine backup RAM (2 KiB)
+rcdisk backup info FILE                           # kind, size, formatted, free space, bytes of saved data
+```
+
+The layouts were observed, not recalled: the Mega-CD header is what the real US BIOS wrote after its "INTERNAL BACKUP RAM HAS NOT BEEN FORMATTED YET" prompt
+(a new file here is byte for byte the same), the PC Engine's is `HUBM`, the RAM end `$8800` and the first free byte `$8010`. Saved games (the entries) are not parsed:
+no file holding one has been observed, so `info` only counts the non-zero data bytes. The Mega-CD header's free-block word (125 for 8 KiB) is shown with its meaning marked unconfirmed;
+only the 8 KiB size is made. RAM cartridges of other sizes are not supported until one is observed.
+
 ## Checked
 
 Tests make every format, put files on it, take them off again and convert; the real `.d64` images of the machine

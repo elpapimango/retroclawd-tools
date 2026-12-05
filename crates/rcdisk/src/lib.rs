@@ -6,6 +6,7 @@
 //! provisional: more systems (CP/M `.dsk` next) will show what it is missing.
 
 pub mod atari;
+pub mod backup;
 pub mod cbm;
 pub mod cpm;
 pub mod hd;
