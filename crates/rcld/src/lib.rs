@@ -18,6 +18,7 @@ pub mod m68klink;
 pub mod neogeo;
 pub mod nes;
 pub mod pcengine;
+pub mod pcengine_cd;
 pub mod place;
 pub mod segacd;
 pub mod snes;
@@ -110,7 +111,7 @@ fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
     match (layout.machine, layout.cpu.as_deref()) {
         (Machine::C64 | Machine::Atari, _) => Ok(rcasm::Cpu::Mos6502),
         (Machine::Spectrum | Machine::Cpc, _) => Ok(rcasm::Cpu::Z80),
-        (Machine::PcEngine, _) => Ok(rcasm::Cpu::Huc6280),
+        (Machine::PcEngine | Machine::PcEngineCd, _) => Ok(rcasm::Cpu::Huc6280),
         (Machine::Nes, _) => Ok(rcasm::Cpu::Mos6502),
         (Machine::Snes, _) => Ok(rcasm::Cpu::W65816),
         (
@@ -645,6 +646,9 @@ pub fn build(
     }
     if layout.machine == Machine::PcEngine {
         return pcengine::build(layout, base, output, cli_defines);
+    }
+    if layout.machine == Machine::PcEngineCd {
+        return pcengine_cd::build(layout, base, output, cli_defines);
     }
     if layout.machine == Machine::SegaCd {
         return segacd::build(layout, base, output, cli_defines);
