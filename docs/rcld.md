@@ -286,6 +286,29 @@ rcar create libs.rca lib.rco
 rcld build layout.toml -o game.prg        # [[input]] obj = ["main.rco"]  [[input]] lib = ["libs.rca"]
 ```
 
+## PC Engine CD-ROM (`machine = "pcengine-cd"`)
+
+A data track (`.iso`, 2048-byte records) that the System Card boots into a HuC6280 program. The program is flat RAM: assemble it with `.org` between `$4000` and `$DFFF`
+(the System Card maps RAM banks `$80-$84` there; at most 40 KB), no `.bank`. The first piece sets the load address; `entry` (a label or an address, default the label `start`
+or `reset`) is where the BIOS jumps.
+
+```toml
+machine = "pcengine-cd"
+entry = "start"
+[options]
+system_card = "syscard3.pce"     # any System Card ROM, 1.0 to 3.0
+[[input]]
+asm = ["main.asm"]
+```
+
+`rcld build game.toml -o game.iso`, then run it with `rcd pcengine-cd --rom-syscard syscard3.pce --disc game.iso`.
+
+The BIOS refuses a disc whose first two records do not carry its licence notice (1237 bytes of Shift-JIS text in record 0) and 74 bytes of licence text in the IPL record
+(`$20-$69`); one changed byte fails it. Those texts are the last 1311 bytes of every System Card ROM, so `rcld` reads them from the card you name and embeds nothing itself.
+Observed 2026-12-05: discs built this way boot on all five System Card ROMs (1.0, 2.0, 2.0 US, 3.0, 3.0 US) in retroclawd; a one-byte change in either record, or in the notice, does not.
+The IPL record holds the first record of the program (2), its record count, the load and execute addresses, the banks `$80-$84` for MPR2-MPR6 and an opening mode of 0 (no picture,
+no ADPCM). There is no audio track and no pregap: add them in a `.cue` of your own if the program plays CD audio. Not done: opening pictures and ADPCM, a program name in the IPL.
+
 ## Mega-CD (`machine = "segacd"`)
 
 A data disc image, `.iso` (2048-byte sectors), that the Mega-CD BIOS boots. Each `[[input]] asm` is assembled on its own at absolute addresses (`.org`), `bin` inputs go at `at`:
