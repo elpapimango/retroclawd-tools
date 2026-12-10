@@ -27,6 +27,8 @@ pub enum Image {
     CpcSna(cpc_snapshot::Snapshot),
     Crt(Crt),
     Cpr(Cartridge),
+    /// Atari 8-bit `.car`.
+    Car(atari_media::Cartridge),
 }
 
 fn extension(path: &str) -> String {
@@ -61,6 +63,11 @@ pub fn open(path: &str, bytes: &[u8]) -> Result<Image, String> {
             .map(Image::Cpr)
             .map_err(|e| err(".cpr", &e));
     }
+    if bytes.starts_with(b"CART") {
+        return atari_media::Cartridge::parse_car(bytes)
+            .map(Image::Car)
+            .map_err(|e| err("Atari .car", &e));
+    }
     match ext.as_str() {
         "z80" | "sna" => {
             let format = if ext == "z80" {
@@ -84,7 +91,7 @@ pub fn open(path: &str, bytes: &[u8]) -> Result<Image, String> {
             Ok(Image::Zx81 { p81, content })
         }
         _ => Err(format!(
-            "{path}: not a snapshot or cartridge I know (.z80 .sna .szx .p .81 .p81, CPC .sna, .crt, .cpr)"
+            "{path}: not a snapshot or cartridge I know (.z80 .sna .szx .p .81 .p81, CPC .sna, .crt, .cpr, Atari .car)"
         )),
     }
 }
@@ -313,6 +320,15 @@ pub fn info(image: &Image, file_len: usize) -> Info {
                     ch.data.len()
                 ));
             }
+        }
+        Image::Car(c) => {
+            i.field("format", "Atari .car");
+            i.field("mapper_type", c.mapper().car_type().to_string());
+            i.field("rom_bytes", c.rom().len().to_string());
+            i.field(
+                "non_zero_bytes",
+                c.rom().iter().filter(|&&b| b != 0).count().to_string(),
+            );
         }
         Image::Cpr(c) => {
             i.field("format", ".cpr (RIFF / AMS!)");

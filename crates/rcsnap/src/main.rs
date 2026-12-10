@@ -227,9 +227,10 @@ fn run() -> Result<(), String> {
                     .iter()
                     .map(|p| (format!("page{:02}.bin", p.bank), p.data.clone()))
                     .collect(),
+                Image::Car(c) => vec![("cartridge.bin".to_string(), c.rom().to_vec())],
                 _ => {
                     return Err(
-                        "extract works on cartridges (.crt, .cpr); use dump for snapshots"
+                        "extract works on cartridges (.crt, .cpr, .car); use dump for snapshots"
                             .to_string(),
                     );
                 }
@@ -330,7 +331,13 @@ fn convert(
                 }
                 cpc_cartridge::write(&cart).map_err(|e| e.to_string())?
             }
-            _ => return Err("a raw image converts to .crt (8K or 16K) or .cpr".to_string()),
+            "car" => atari_media::Cartridge::parse_raw(&raw, None)?.to_car(),
+            _ => {
+                return Err(
+                    "a raw image converts to .crt (8K or 16K), .cpr or Atari .car (8K or 16K)"
+                        .to_string(),
+                );
+            }
         };
         return write_file(output, &bytes, force);
     }
@@ -378,6 +385,11 @@ fn convert(
             _ => {
                 return Err("a .crt converts to .bin / .rom (plain cartridges) or .crt".to_string());
             }
+        },
+        Image::Car(c) => match out_ext.as_str() {
+            "bin" | "rom" => c.rom().to_vec(),
+            "car" => c.to_car(),
+            _ => return Err("an Atari .car converts to .bin / .rom or .car".to_string()),
         },
         Image::Cpr(c) => match out_ext.as_str() {
             "bin" | "rom" => carts::raw_from_cpr(&c)?,
