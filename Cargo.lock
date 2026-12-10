@@ -673,10 +673,12 @@ name = "rctape"
 version = "0.6.5"
 dependencies = [
  "clap",
+ "rc-atari-media",
  "rc-c64-tape",
  "rc-common",
  "rc-zx-tape",
  "rcasm",
+ "rcsnap",
 ]
 
 [[package]]

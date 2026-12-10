@@ -227,7 +227,32 @@ fn into_blocks(image: Image, path: &Path, what: &str) -> Result<(Tape, bool), St
             "{}: a .t64 is a directory of programs, there are no blocks to {what} (try `extract`)",
             path.display()
         )),
+        Image::Records(r) => Err(format!(
+            "{}: a {} holds records, not Spectrum blocks, so there is nothing to {what} (try `list`, `info`, `validate` or `extract`)",
+            path.display(),
+            r.format
+        )),
     }
+}
+
+fn records_json(r: &rctape::records::Records) -> Json {
+    Json::Arr(
+        r.rows
+            .iter()
+            .map(|row| {
+                Json::obj([
+                    ("record", Json::Num(row.index as i64)),
+                    ("kind", Json::str(row.kind.clone())),
+                    ("size", Json::Num(row.size as i64)),
+                    ("description", Json::str(row.description.clone())),
+                    (
+                        "checksum_ok",
+                        row.checksum_ok.map_or(Json::Null, Json::Bool),
+                    ),
+                ])
+            })
+            .collect(),
+    )
 }
 
 fn describe_vic20(video: c64_tape::vic20::VideoStandard, tape: &c64_tape::Tape, json: bool) {
@@ -303,12 +328,12 @@ fn write_tape(path: &Path, tape: &Tape, lossy: bool, force: bool) -> Result<(), 
         write_file(path, &bytes, force)
     } else if path
         .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("tzx"))
+        .is_some_and(|e| e.eq_ignore_ascii_case("tzx") || e.eq_ignore_ascii_case("cdt"))
     {
         write_file(path, &tape.to_bytes(), force)
     } else {
         Err(format!(
-            "{}: the output must end in .tap or .tzx",
+            "{}: the output must end in .tap, .tzx or .cdt",
             path.display()
         ))
     }
@@ -360,6 +385,25 @@ fn run() -> Result<ExitCode, String> {
                         text.push_str(&format!(
                             "{:>3}  {:<20} {:>6}  {}{flag}\n",
                             r.index, r.kind, size, r.description
+                        ));
+                    }
+                    rc_common::out(&text);
+                }
+            }
+            Image::Records(r) => {
+                if json {
+                    rc_common::out(&records_json(&r).pretty());
+                } else {
+                    let mut text = String::new();
+                    for row in &r.rows {
+                        let flag = if row.checksum_ok == Some(false) {
+                            "  BAD CHECKSUM"
+                        } else {
+                            ""
+                        };
+                        text.push_str(&format!(
+                            "{:>3}  {:<10} {:>6}  {}{flag}\n",
+                            row.index, row.kind, row.size, row.description
                         ));
                     }
                     rc_common::out(&text);
@@ -451,6 +495,34 @@ fn run() -> Result<ExitCode, String> {
                         ));
                     }
                 }
+                Image::Records(r) => {
+                    let data: usize = r.rows.iter().map(|row| row.size).sum();
+                    let bad = r
+                        .rows
+                        .iter()
+                        .filter(|row| row.checksum_ok == Some(false))
+                        .count();
+                    if json {
+                        rc_common::out(
+                            &Json::obj([
+                                ("format", Json::str(r.format.clone())),
+                                ("file_bytes", Json::Num(size as i64)),
+                                ("records", Json::Num(r.rows.len() as i64)),
+                                ("data_bytes", Json::Num(data as i64)),
+                                ("bad_checksums", Json::Num(bad as i64)),
+                                ("problems", Json::Num(r.problems.len() as i64)),
+                            ])
+                            .pretty(),
+                        );
+                    } else {
+                        rc_common::out(&format!(
+                            "format:    {}\nrecords:   {}\ndata:      {data} bytes\nproblems:  {}\n",
+                            r.format,
+                            r.rows.len(),
+                            r.problems.len()
+                        ));
+                    }
+                }
                 Image::T64(t) => {
                     let rows = c64::t64_rows(&t);
                     let bytes: usize = rows.iter().map(|r| r.size).sum();
@@ -514,6 +586,27 @@ fn run() -> Result<ExitCode, String> {
                     }
                     return Ok(ExitCode::SUCCESS);
                 }
+                Image::Records(r) => {
+                    if json {
+                        rc_common::out(
+                            &Json::obj([
+                                ("ok", Json::Bool(r.problems.is_empty())),
+                                (
+                                    "problems",
+                                    Json::Arr(r.problems.iter().cloned().map(Json::Str).collect()),
+                                ),
+                            ])
+                            .pretty(),
+                        );
+                    } else if r.problems.is_empty() {
+                        rc_common::out("ok\n");
+                    } else {
+                        for p in &r.problems {
+                            rc_common::out(&format!("{p}\n"));
+                        }
+                    }
+                    return Ok(ExitCode::from(u8::from(!r.problems.is_empty())));
+                }
                 image => into_blocks(image, &tape, "validate")?,
             };
             let mut problems: Vec<String> = Vec::new();
@@ -522,6 +615,10 @@ fn run() -> Result<ExitCode, String> {
             for (i, b) in t.blocks.iter().enumerate() {
                 let n = i + 1;
                 let Some(data) = b.payload() else { continue };
+                if b.id == 0x11 && (rctape::cpc::is_header(data) || rctape::cpc::is_data(data)) {
+                    // a CPC record: its CRCs are not the Spectrum's XOR checksum (and are not checked)
+                    continue;
+                }
                 if b.id != 0x14 && !spectrum::checksum_ok(data) {
                     problems.push(format!("block {n}: wrong checksum"));
                 }
@@ -611,6 +708,7 @@ fn run() -> Result<ExitCode, String> {
                         })
                         .collect()
                 }
+                Image::Records(r) => r.files,
                 Image::C64Tap(..) | Image::Vic20Tap(..) | Image::C16Tap(_) => {
                     return Err(format!(
                         "{}: a Commodore .tap holds pulses, not files",
@@ -734,9 +832,12 @@ fn run() -> Result<ExitCode, String> {
             let ext = match to.as_deref() {
                 Some("tap") => "tap",
                 Some("tzx") => "tzx",
+                Some("cdt") => "cdt",
                 None if from_tap => "tap",
                 None => "tzx",
-                Some(other) => return Err(format!("--to must be tap or tzx, not \"{other}\"")),
+                Some(other) => {
+                    return Err(format!("--to must be tap, tzx or cdt, not \"{other}\""));
+                }
             };
             let dir = dir.unwrap_or_else(|| PathBuf::from("."));
             std::fs::create_dir_all(&dir)

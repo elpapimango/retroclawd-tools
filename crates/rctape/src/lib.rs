@@ -5,6 +5,8 @@
 //! Spectrum blocks or C64 playback timing.
 
 pub mod c64;
+pub mod cpc;
+pub mod records;
 pub mod spectrum;
 pub mod tzx;
 
@@ -23,6 +25,8 @@ pub enum Image {
     Vic20Tap(c64_tape::vic20::VideoStandard, c64_tape::Tape),
     C16Tap(c64_tape::ted::TedTape),
     T64(c64_tape::T64),
+    /// Atari `.cas` and ZX81 `.p` / `.p81`: records or one program, see [`records`].
+    Records(records::Records),
 }
 
 /// Opens a tape image, deciding the kind from the bytes (the `ZXTape!` signature, `C64-TAPE-RAW`, `C16-TAPE-RAW`, `C64`
@@ -53,6 +57,18 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Image, String> {
         let t = c64_tape::parse_t64(bytes).map_err(|e| format!(".t64: {e}"))?;
         return Ok(Image::T64(t));
     }
+    if bytes.starts_with(b"FUJI") && lower.ends_with(".cas") {
+        return Ok(Image::Records(records::parse_cas(bytes, &stem_of(name))?));
+    }
+    for (ext, p81) in [(".p81", true), (".p", false), (".81", false)] {
+        if lower.ends_with(ext) {
+            return Ok(Image::Records(records::parse_zx81(
+                bytes,
+                p81,
+                &stem_of(name),
+            )?));
+        }
+    }
     if lower.ends_with(".tap") {
         return Ok(Image::Spectrum {
             tape: from_tap(bytes)?,
@@ -60,8 +76,15 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Image, String> {
         });
     }
     Err(format!(
-        "{name}: not a tape image I know (.tap, .tzx, Commodore .tap, .t64)"
+        "{name}: not a tape image I know (.tap, .tzx, .cdt, Atari .cas, ZX81 .p/.p81, Commodore .tap, .t64)"
     ))
+}
+
+fn stem_of(name: &str) -> String {
+    std::path::Path::new(name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "tape".to_string())
 }
 
 /// The pause the blocks of a `.tap` get when it becomes a `.tzx`.
@@ -155,6 +178,8 @@ pub fn rows(tape: &Tape) -> Vec<Row> {
         let payload = b.payload();
         let mut checksum = None;
         let description = match (b.id, payload) {
+            (0x11, Some(data)) if cpc::is_header(data) => cpc::describe_header(data),
+            (0x11, Some(data)) if cpc::is_data(data) => cpc::describe_data(data),
             (0x10 | 0x11, Some(data)) => {
                 checksum = Some(checksum_ok(data));
                 match parse_header(data) {
