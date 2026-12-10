@@ -4,9 +4,16 @@
 /// The C64 line `10 SYS <entry>` as it sits in memory from 0x0801: link to the next line, the line number, the
 /// SYS token, the address in digits, the end of the line and the end of the program.
 pub fn c64_stub(entry: u16) -> Vec<u8> {
+    cbm_stub(0x0801, entry)
+}
+
+/// The line `10 SYS <entry>` for a Commodore BASIC that keeps its program at `base` (the C64 `$0801`, the VIC-20
+/// `$1001` / `$0401` / `$1201`, the C128 `$1C01`): link to the next line, line number, SYS token, the address in digits,
+/// the end of the line and the end of the program.
+pub fn cbm_stub(base: u16, entry: u16) -> Vec<u8> {
     let digits = entry.to_string();
     let len = 2 + 2 + 1 + digits.len() + 1 + 2;
-    let next = 0x0801u16 + (len as u16 - 2);
+    let next = base + (len as u16 - 2);
     let mut v = next.to_le_bytes().to_vec();
     v.extend_from_slice(&10u16.to_le_bytes());
     v.push(0x9E); // SYS
@@ -61,4 +68,27 @@ pub fn spectrum_loader(ramtop: u16, screen: bool, code_blocks: usize, entry: u16
         .enumerate()
         .flat_map(|(i, body)| spectrum_line(10 * (i as u16 + 1), body))
         .collect()
+}
+
+/// The ZX81 character code of a decimal digit.
+fn zx81_digit(d: u8) -> u8 {
+    0x1C + (d - b'0')
+}
+
+/// A whole number in a ZX81 program line: its digits in the ZX81 character set, then the hidden form the interpreter
+/// reads: `$7E`, an exponent byte (`$80` + the number of bits), and the four mantissa bytes with the leading one dropped
+/// (the top bit is the sign, 0).
+pub fn zx81_number(n: u16) -> Vec<u8> {
+    let mut v: Vec<u8> = n.to_string().bytes().map(zx81_digit).collect();
+    v.push(0x7E);
+    if n == 0 {
+        v.extend_from_slice(&[0, 0, 0, 0, 0]);
+        return v;
+    }
+    let bits = 16 - n.leading_zeros() as u8;
+    // the value is 0.1xxx binary times 2^bits: shift the leading one out and left-align the rest in 31 bits
+    let mantissa = (u32::from(n) << (32 - u32::from(bits))) & 0x7FFF_FFFF;
+    v.push(0x80 + bits);
+    v.extend_from_slice(&mantissa.to_be_bytes());
+    v
 }

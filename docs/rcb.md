@@ -1,7 +1,7 @@
 # rcb: the project driver
 
 ```
-rcb new NAME --machine c64|spectrum|cpc|atari|atari-st|pcengine|nes|snes|genesis|neogeo|segacd|amiga|x68000
+rcb new NAME --machine c64|vic20|c128|zx81|spectrum|cpc|atari|atari-st|pcengine|nes|snes|genesis|neogeo|segacd|amiga|x68000
 rcb build        assemble, link, write build/NAME.<ext>, build/NAME.map and build/NAME.sym
 rcb check        the same, writing nothing
 rcb run          build, then `rcd <machine> ...` on the image

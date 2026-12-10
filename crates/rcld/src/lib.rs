@@ -109,8 +109,10 @@ pub(crate) fn syntax_of(layout: &Layout) -> Result<rcasm::Syntax, String> {
 
 fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
     match (layout.machine, layout.cpu.as_deref()) {
-        (Machine::C64 | Machine::Atari, _) => Ok(rcasm::Cpu::Mos6502),
-        (Machine::Spectrum | Machine::Cpc, _) => Ok(rcasm::Cpu::Z80),
+        (Machine::C64 | Machine::Vic20 | Machine::C128 | Machine::Atari, _) => {
+            Ok(rcasm::Cpu::Mos6502)
+        }
+        (Machine::Spectrum | Machine::Cpc | Machine::Zx81, _) => Ok(rcasm::Cpu::Z80),
         (Machine::PcEngine | Machine::PcEngineCd, _) => Ok(rcasm::Cpu::Huc6280),
         (Machine::Nes, _) => Ok(rcasm::Cpu::Mos6502),
         (Machine::Snes, _) => Ok(rcasm::Cpu::W65816),

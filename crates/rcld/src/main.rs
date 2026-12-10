@@ -11,9 +11,10 @@ use std::process::ExitCode;
     long_about = "Place assembled programs in memory and write a runnable image.\n\n\
         A layout file (TOML) names the inputs (assembler sources, raw binaries, .prg files, symbol files), the memory \
         regions they may use and the machine. rcld assembles the sources, checks that nothing overlaps or leaves its \
-        region, and writes the image the output's extension asks for: .prg, .d64, .d81 or .crt for the C64; .tap, \
+        region, and writes the image the output's extension asks for: .prg, .d64, .d81 or .crt for the C64; .prg or .d64 for the \
+        VIC-20; .prg, .d64, .d71 or .d81 for the C128; .p or .p81 for the ZX81; .tap, \
         .tzx, .sna, .z80, .szx or .dsk for the Spectrum; .dsk for the CPC; .xex for Atari; .bin for any.\n\n\
-        `rcld template c64|spectrum|cpc` prints a starting layout. Nothing overwrites an existing file without --force."
+        `rcld template c64|vic20|c128|zx81|spectrum|cpc` prints a starting layout. Nothing overwrites an existing file without --force."
 )]
 struct Cli {
     #[command(subcommand)]

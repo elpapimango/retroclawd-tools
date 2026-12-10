@@ -86,10 +86,27 @@ fn no_rom(pieces: &[Piece]) -> Result<(), String> {
 
 /// The program as one `.prg`: load address and bytes, with the BASIC `SYS` line if wanted.
 fn c64_prg(c: &mut Ctx) -> Result<Made, String> {
+    cbm_prg(c, 0x0801)
+}
+
+/// Where a VIC-20's BASIC program starts: the memory the layout says it has (`options.memory`).
+fn vic20_basic_start(c: &Ctx) -> Result<u16, String> {
+    match c.layout.options.memory.as_deref() {
+        None | Some("unexpanded") => Ok(0x1001),
+        Some("3k") => Ok(0x0401),
+        Some("8k" | "16k" | "24k" | "32k" | "expanded") => Ok(0x1201),
+        Some(other) => Err(format!(
+            "memory = \"{other}\": unexpanded ($1001), 3k ($0401) or 8k (any larger expansion, $1201)"
+        )),
+    }
+}
+
+/// A Commodore `.prg` whose BASIC starts at `base`, with the `SYS` line if wanted.
+fn cbm_prg(c: &mut Ctx, base: u16) -> Result<Made, String> {
     let mut pieces = c.user.clone();
     let stub = match c.layout.options.basic_stub {
         Some(b) => b,
-        None => c.entry.is_some() && c.lowest() != Some(0x0801),
+        None => c.entry.is_some() && c.lowest() != Some(base),
     };
     if stub {
         let (e, _) = c
@@ -98,13 +115,13 @@ fn c64_prg(c: &mut Ctx) -> Result<Made, String> {
             .ok_or("basic_stub needs an entry (the address SYS jumps to)")?;
         if c.layout.options.basic_stub.is_none() {
             c.notes.push(format!(
-                "added the BASIC line 10 SYS {e} at $0801 (basic_stub = false leaves it out)"
+                "added the BASIC line 10 SYS {e} at ${base:04X} (basic_stub = false leaves it out)"
             ));
         }
         pieces.push(Piece {
             name: format!("BASIC loader (10 SYS {e})"),
-            start: 0x0801,
-            bytes: basic::c64_stub(e),
+            start: base,
+            bytes: basic::cbm_stub(base, e),
         });
     }
     let pieces = c.checked(pieces)?;
@@ -128,8 +145,8 @@ fn extra_files(c: &Ctx, disk: &mut dyn rcdisk::Disk) -> Result<(), String> {
     Ok(())
 }
 
-fn c64_disk(c: &mut Ctx, format: &str) -> Result<Made, String> {
-    let prg = c64_prg(c)?;
+fn cbm_disk(c: &mut Ctx, format: &str, base: u16) -> Result<Made, String> {
+    let prg = cbm_prg(c, base)?;
     let title = c
         .layout
         .options
@@ -154,6 +171,128 @@ fn c64_disk(c: &mut Ctx, format: &str) -> Result<Made, String> {
         bytes: disk.to_bytes(),
         pieces: prg.pieces,
     })
+}
+
+/// The ZX81 program file: Z80 code in the `REM` of line 1 (which puts its first byte at `$4082`, 16514), line 2
+/// `RAND USR <entry>`, the collapsed display file and the variables, behind the system variables from `$4009`. That is
+/// what the ROM's `SAVE` writes; `LOAD` runs the program from line 1. `.p81` puts the program's name in front.
+fn zx81_program(c: &mut Ctx, p81: bool) -> Result<Made, String> {
+    const REM_AT: u16 = 0x4082;
+    const PROGRAM: u16 = 0x407D;
+    let pieces = c.checked(c.user.clone())?;
+    let (start, code) = place::image(&pieces, c.layout.gaps, c.fill, &mut c.notes)?;
+    if start != REM_AT {
+        return Err(format!(
+            "ZX81 machine code lives in the REM of line 1, which starts at ${REM_AT:04X} (16514): start the program there (`.org 16514`); the lowest address is ${start:04X}"
+        ));
+    }
+    if REM_AT as usize + code.len() > 0x7C00 {
+        return Err(format!(
+            "the code is {} bytes: it must end below $7C00 to leave the display file and the stack room in 16K",
+            code.len()
+        ));
+    }
+    let (entry, _) = c.need_entry("the program")?;
+    if !(REM_AT..REM_AT + code.len() as u16).contains(&entry) {
+        return Err(format!(
+            "entry ${entry:04X} is outside the code (${REM_AT:04X}-${:04X})",
+            REM_AT as usize + code.len() - 1
+        ));
+    }
+    if code.contains(&0x76) {
+        c.notes.push(
+            "the code contains the byte $76 (the ZX81's NEWLINE): the program runs, but LIST and the line editor stop at that byte of line 1"
+                .to_string(),
+        );
+    }
+    let line = |number: u16, body: &[u8]| {
+        let mut v = number.to_be_bytes().to_vec();
+        v.extend_from_slice(&(body.len() as u16 + 1).to_le_bytes());
+        v.extend_from_slice(body);
+        v.push(0x76);
+        v
+    };
+    let mut rem = vec![0xEA]; // REM
+    rem.extend_from_slice(&code);
+    let mut run = vec![0xF9, 0xD4]; // RAND USR
+    run.extend(basic::zx81_number(entry));
+    let mut program = line(1, &rem);
+    program.extend(line(2, &run));
+    let d_file = PROGRAM + program.len() as u16;
+    let vars = d_file + 25;
+    let e_line = vars + 1;
+    let margin = match c.layout.options.region.as_deref() {
+        None | Some("pal") => 55,
+        Some("ntsc") => 31,
+        Some(other) => return Err(format!("region = \"{other}\": pal or ntsc")),
+    };
+    // the system variables from VERSN ($4009) to the program ($407D), at their offsets from $4009
+    let mut sys = vec![0u8; usize::from(PROGRAM - 0x4009)];
+    let mut word = |at: usize, v: u16| sys[at..at + 2].copy_from_slice(&v.to_le_bytes());
+    word(3, d_file); // D_FILE
+    word(5, d_file + 1); // DF_CC
+    word(7, vars); // VARS
+    word(11, e_line); // E_LINE
+    word(13, e_line); // CH_ADD
+    word(17, e_line + 2); // STKBOT
+    word(19, e_line + 2); // STKEND
+    word(22, 0x405D); // MEM
+    word(28, 0xFFFF); // LAST_K
+    word(32, PROGRAM); // NXTLIN: the first line runs first
+    word(39, 0x0C8D); // T_ADDR
+    word(48, 0x1821); // S_POSN: column 33, line 24
+    sys[25] = 2; // DF_SZ
+    sys[31] = margin; // MARGIN
+    sys[50] = 0x40; // CDFLAG
+    let mut data = sys;
+    data.extend_from_slice(&program);
+    data.extend(std::iter::repeat_n(0x76, 25)); // the collapsed display file
+    data.push(0x80); // the end of the variables
+    debug_assert_eq!(0x4009 + data.len(), usize::from(e_line));
+    let bytes = if p81 {
+        let name: String = c
+            .option_name()
+            .chars()
+            .filter_map(|ch| {
+                let ch = ch.to_ascii_uppercase();
+                rcsnap::zx81::encode_char(ch).map(|_| ch)
+            })
+            .take(127)
+            .collect();
+        let name = if name.is_empty() {
+            "PROGRAM".to_string()
+        } else {
+            name
+        };
+        rcsnap::zx81::write_p81(&name, &data)?
+    } else {
+        data
+    };
+    let mut shown = pieces;
+    shown.push(Piece {
+        name: "system variables".to_string(),
+        start: 0x4009,
+        bytes: bytes_of(0x407D - 0x4009),
+    });
+    shown.push(Piece {
+        name: "BASIC line 1 header (REM)".to_string(),
+        start: PROGRAM,
+        bytes: bytes_of(5),
+    });
+    shown.push(Piece {
+        name: "RAND USR line, display file, variables".to_string(),
+        start: REM_AT + code.len() as u16,
+        bytes: bytes_of(1 + line(2, &run).len() + 25 + 1),
+    });
+    shown.sort_by_key(|p| p.start);
+    Ok(Made {
+        bytes,
+        pieces: shown,
+    })
+}
+
+fn bytes_of(n: usize) -> Vec<u8> {
+    vec![0; n]
 }
 
 /// An 8K or 16K plain cartridge at 0x8000, with the start vectors and `CBM80` signature the KERNAL looks for.
@@ -436,6 +575,9 @@ fn cpm_disk(c: &mut Ctx, format: &str, header: &str) -> Result<Made, String> {
 fn can_make(machine: Machine) -> &'static str {
     match machine {
         Machine::C64 => ".prg .d64 .d81 .crt .bin",
+        Machine::Vic20 => ".prg .d64 .bin",
+        Machine::C128 => ".prg .d64 .d71 .d81 .bin",
+        Machine::Zx81 => ".p .p81 .bin",
         Machine::Atari => ".xex .car .bin",
         Machine::Spectrum => ".tap .tzx .sna .z80 .szx .dsk (+3) .bin",
         Machine::Cpc => ".dsk .bin",
@@ -485,8 +627,22 @@ pub fn emit(
         (Machine::Atari, "xex") => atari_xex(&mut c),
         (Machine::Atari, "car") => atari_car(&mut c),
         (Machine::C64, "prg") => c64_prg(&mut c),
-        (Machine::C64, "d64") => c64_disk(&mut c, "d64"),
-        (Machine::C64, "d81") => c64_disk(&mut c, "d81"),
+        (Machine::C64, "d64") => cbm_disk(&mut c, "d64", 0x0801),
+        (Machine::C64, "d81") => cbm_disk(&mut c, "d81", 0x0801),
+        (Machine::Vic20, "prg") => {
+            let base = vic20_basic_start(&c)?;
+            cbm_prg(&mut c, base)
+        }
+        (Machine::Vic20, "d64") => {
+            let base = vic20_basic_start(&c)?;
+            cbm_disk(&mut c, "d64", base)
+        }
+        (Machine::C128, "prg") => cbm_prg(&mut c, 0x1C01),
+        (Machine::C128, "d64") => cbm_disk(&mut c, "d64", 0x1C01),
+        (Machine::C128, "d71") => cbm_disk(&mut c, "d71", 0x1C01),
+        (Machine::C128, "d81") => cbm_disk(&mut c, "d81", 0x1C01),
+        (Machine::Zx81, "p") => zx81_program(&mut c, false),
+        (Machine::Zx81, "p81") => zx81_program(&mut c, true),
         (Machine::C64, "crt") => c64_crt(&mut c),
         (Machine::Spectrum, "tap") => spectrum_tape(&mut c, true),
         (Machine::Spectrum, "tzx") => spectrum_tape(&mut c, false),

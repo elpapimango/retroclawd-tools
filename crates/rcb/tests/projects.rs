@@ -111,6 +111,19 @@ fn run_arguments_come_from_the_table_or_the_machine() {
     assert_eq!(a[1], "--rom");
     let a = p.run_args(true).unwrap();
     assert!(a.contains(&"--symbols".to_string()));
+    for (machine, id, flag) in [
+        ("zx81", "zx81", "--snapshot"),
+        ("vic20", "vic20", "--program"),
+        ("c128", "c128", "--program"),
+    ] {
+        let p = Project::parse(
+            &d,
+            &format!("machine = \"{machine}\"\n[project]\nname = \"x\"\n"),
+        )
+        .unwrap();
+        let a = p.run_args(false).unwrap();
+        assert_eq!((a[0].as_str(), a[1].as_str()), (id, flag), "{machine}");
+    }
     let p = Project::parse(&d, "machine = \"snes\"\n[project]\nname = \"x\"\n").unwrap();
     assert!(
         p.run_args(false)
