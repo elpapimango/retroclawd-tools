@@ -1,6 +1,7 @@
 //! The 68000 disassembler: a linear sweep that writes source `rcasm --cpu 68000` assembles back to the same bytes.
 //!
-//! The instruction text is the CPU crate's own disassembler (`mc68000::disassemble`), which is driven by the table the
+//! The instruction text is the CPU crate's own disassembler (`m68k::disassemble`; for the 68000 and 68008 it reads the table of
+//! the core's bus-cycle-exact engine), which is driven by the table the
 //! core executes from, so what is shown is what runs. Every instruction is assembled again before it is trusted: a
 //! word that is no instruction, one whose extension words carry bits the assembler would not produce (the unused bits
 //! of an index word or a byte immediate), and anything that would not come back identical, is written as `dc.w`
@@ -15,7 +16,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 pub struct M68kDisOptions {
-    /// The processor. The 68000 and 68008 are disassembled by `mc68000`, the 68010 to 68040 by `rc-m68k`; every
+    /// The processor. The 68000 and 68008 are disassembled by `rc-m68k`'s 68000 table, the 68010 to 68040 by its family table; every
     /// instruction is checked by assembling it again with `rcasm` for the same processor.
     pub model: m68k::Model,
     /// The address of the first byte (even).
@@ -127,11 +128,7 @@ pub fn disassemble_m68k(image: &[u8], opts: &M68kDisOptions) -> Result<Disassemb
             pos += 1;
             continue;
         }
-        let (text, len) = if base_set {
-            mc68000::disassemble::disassemble(&image[pos..], addr)
-        } else {
-            m68k::disassemble::disassemble(&image[pos..], addr, opts.model)
-        };
+        let (text, len) = m68k::disassemble::disassemble(&image[pos..], addr, opts.model);
         let word = |at: usize| u16::from_be_bytes([image[at], image[at + 1]]);
         if text.starts_with("dc.")
             || len == 0

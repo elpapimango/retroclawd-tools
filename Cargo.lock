@@ -432,7 +432,9 @@ checksum = "4036af247183945e11e500e11b63c1c911769e433495ae83f052982694b3f547"
 
 [[package]]
 name = "rc-m68k"
-version = "0.2.1"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "926362a0968d2844ea8cc1a89fc6b400a1e50c1eb13195ecca8221ea7b9327b5"
 dependencies = [
  "serde",
 ]
@@ -442,15 +444,6 @@ name = "rc-machine"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c984f022bee44a3589337482b1e6218137d1d2f58b397ebf314b024ce215a28d"
-
-[[package]]
-name = "rc-mc68000"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4050b5b4f17293f76e4cd3464207424bb8d1b7b36e40717ba8c3bf5b706d3d7c"
-dependencies = [
- "serde",
-]
 
 [[package]]
 name = "rc-mos6502"
@@ -564,7 +557,6 @@ dependencies = [
  "rc-huc6280",
  "rc-m68k",
  "rc-machine",
- "rc-mc68000",
  "rc-mos6502",
  "rc-spc700",
  "rc-w65c816",
@@ -608,7 +600,6 @@ dependencies = [
  "rc-huc6280",
  "rc-m68k",
  "rc-machine",
- "rc-mc68000",
  "rc-mos6502",
  "rc-spc700",
  "rc-w65c816",
