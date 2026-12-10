@@ -138,8 +138,10 @@ retroclawd-tools, run on the full workspace after the last change: `cargo test -
 retroclawd: no Rust file changed. `cargo fmt --all --check` is clean. `cargo test --workspace` stopped at
 `atari-st-family` with five failing tests (`unsupported machine-create option "io_trace_file" for atari-st`,
 `diag_file`, and the profile and watch-option tests). These are in code this work did not touch and look like tests
-that need the crate's `debug` feature, but that was not confirmed, and the crates after it were not run. The clippy
-result is in the pull request description.
+that need the crate's `debug` feature, but that was not confirmed, and the crates after it were not run. `cargo clippy --workspace --all-targets -- -D warnings` fails
+in the `amiga` crate (`machines/amiga/crates/machines/amiga/src/bus.rs:525` and `:595`, "parameter is only used in
+recursion" for `fc`), also code this work did not touch. Neither failure was fixed here: they belong to the Amiga and
+Atari ST work and are outside this audit's scope.
 
 ## 6. Commits (branch `coverage-audit`)
 
