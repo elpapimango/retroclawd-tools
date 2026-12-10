@@ -2112,11 +2112,7 @@ impl Asm<'_> {
             }
         }
         // The decoder must know the word: this is what refuses an operand combination the 68000 does not have.
-        let (text, len) = if self.model <= m68k::Model::M68008 {
-            mc68000::disassemble::disassemble(&bytes, pc as u32)
-        } else {
-            m68k::disassemble::disassemble(&bytes, pc as u32, self.model)
-        };
+        let (text, len) = m68k::disassemble::disassemble(&bytes, pc as u32, self.model);
         if text.starts_with("dc.") || len != bytes.len() {
             return Err(format!(
                 "this combination of operands is not a {} instruction",

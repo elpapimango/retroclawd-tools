@@ -1,7 +1,6 @@
 //! The 68000 back end: every instruction the CPU crate's disassembler accepts assembles back to itself, the addressing
 //! modes encode, and the mistakes it is meant to catch are caught.
 
-use mc68000::disassemble::disassemble;
 use rcasm::Files;
 use rcasm::m68k::{M68kAssembly, M68kOptions, assemble_m68k};
 use std::path::Path;
@@ -521,4 +520,9 @@ fn hostile_input_never_panics() {
             &NoFiles,
         );
     }
+}
+
+/// The 68000 text of the CPU crate's disassembler.
+fn disassemble(bytes: &[u8], pc: u32) -> (String, usize) {
+    m68k::disassemble::disassemble(bytes, pc, m68k::Model::M68000)
 }
