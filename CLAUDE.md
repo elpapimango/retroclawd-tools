@@ -131,8 +131,8 @@ manager) and half-second key holds.
   Both real regional KERNALs loaded the generated fixture in retroclawd's two
   execution modes and installed VICE 3.9 with fast tape traps disabled.
   Only speed 1 was firmware-verified; `--tape-speed` scales pulses, not CPU time.
-* `rcld`: no CPC tape / ZX81 / `.cpr` output, no 128K snapshots, sources are assembled as one program (no separate modules).
-* `rcsnap`: `create` is 48K only, there is no register patching of an existing snapshot, ZX81 BASIC is not listed.
+* `rcld`: no CPC tape / `.cpr` output, no 128K snapshots, sources are assembled as one program (no separate modules).
+* `rcsnap`: `create` is 48K only, there is no register patching of an existing snapshot, ZX81 BASIC is not listed; `.car` converts 8K/16K only.
 * The Z80 `DD`/`FD` prefix before an instruction that ignores it is disassembled but not assembled back (rcdis emits
   `.byte` for it).
 - Releases: push a tag `vX.Y.Z`; `.github/workflows/release.yml` builds the seven tools on Linux, Windows and macOS and attaches tar.gz files to the GitHub release. Publish the crates to crates.io in dependency order (the order above).
