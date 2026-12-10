@@ -66,10 +66,12 @@ fn run(cli: Cli) -> Result<(), String> {
         Command::Info { file } => {
             let bytes = read(&file)?;
             let kind = rcrom::detect(&bytes, &ext(&file))
-                .ok_or("not a Mega Drive or PC Engine ROM image")?;
+                .ok_or("not a Mega Drive, PC Engine, NES or Super Nintendo ROM image")?;
             let info = match kind {
                 "md-smd" => md::info(&md::deinterleave(&bytes)?, true)?,
                 "md" => md::info(&bytes, false)?,
+                "nes" => rcrom::nes::info(&bytes)?,
+                "snes" => rcrom::snes::info(&bytes)?,
                 _ => pce::info(&bytes),
             };
             let mut text = format!("{}\n", info.kind);
