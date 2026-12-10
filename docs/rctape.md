@@ -28,13 +28,16 @@ else overwrites an existing file without `--force`. Block numbers start at 1, as
 |---|---|
 | ZX Spectrum `.tzx` | block by block: every block of revision 1.20 is kept as it is, so a file written back is byte-for-byte what was read |
 | ZX Spectrum `.tap` | read as standard-speed blocks (pause 1000 ms); written back when the tape holds nothing else |
+| Amstrad CPC `.cdt` | a `.tzx` whose data blocks are CPC header and data records: `list` shows them as the firmware wrote them (name, file type, load address, length, entry). CRCs are not checked. Written back byte for byte |
+| Atari 8-bit `.cas` | `FUJI` / `baud` / `data` chunks: `list` shows the records (boot, data, EOF), `validate` checks each SIO checksum, `extract` writes the record payloads as `<name>.boot` |
+| ZX81 `.p`, `.81`, `.p81` | one program: `list` / `info` show the system variables and BASIC lines, `validate` checks that E_LINE matches the data, `extract` writes `<name>.p`. No pulse-level tape image |
 | Commodore `.t64` | `list`, `info`, `extract` (each program becomes a `.prg` with its load address) |
 | Commodore `.tap` | `info` only: version, video standard, pulse count, playing time, pulse range. The recording is a stream of pulses, not blocks; decoding the bits needs the KERNAL's or a turbo loader's timing, and is not done |
 | VIC-20 `.tap` v0/v1, platform 1 | `info`/`list` describe regional full pulses; `validate` checks structure; `convert` normalizes exact durations; `from-prg` creates a KERNAL cassette |
 | C16/Plus4 `.tap` version 2 | `info` (also `list`) describes half-waves; `validate` checks structure; `convert INPUT OUTPUT.tap` writes a canonical version-2 copy without changing exact half-wave duration/order |
 
 The kind is recognised from the content (`ZXTape!`, `C64-TAPE-RAW`, `C16-TAPE-RAW`), and a `.tap` that is none of these is read as a
-Spectrum `.tap`.
+Spectrum `.tap`. `.cas` is told by its `FUJI` chunk, `.p`, `.81` and `.p81` by their extension.
 
 ### VIC-20 KERNAL recordings
 

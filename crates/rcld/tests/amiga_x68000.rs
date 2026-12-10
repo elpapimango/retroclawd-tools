@@ -272,3 +272,20 @@ fn an_unknown_cpu_is_named() {
     let err = p.build(layout, "demo").unwrap_err();
     assert!(err.contains("68050"), "{err}");
 }
+
+/// Kickstart 1.3 (the A500's own ROM) mounts a disk whose boot block says `DOS\0` (OFS) or `DOS\1` (FFS); the
+/// international flavours `DOS\2` and `DOS\3` need Kickstart 2.0, and 1.3 shows the insert-disk hand instead.
+/// Found by booting an `rcb` disk in the emulator (2026-12-10).
+#[test]
+fn an_adf_names_a_filesystem_kickstart_1_3_can_mount() {
+    let p = Project::new("adfdos");
+    p.file("main.s", PROGRAM);
+    for (fs, flag) in [("ofs", 0u8), ("ffs", 1u8)] {
+        let b = p
+            .build(&format!("{LAYOUT}[options]\nfs = \"{fs}\"\n"), "demo.adf")
+            .unwrap();
+        assert_eq!(&b.bytes[..3], b"DOS", "{fs}");
+        assert_eq!(b.bytes[3], flag, "{fs}: boot block filesystem flag");
+        Adf::parse(&b.bytes).unwrap().verify().unwrap();
+    }
+}

@@ -264,11 +264,15 @@ fn format_for(path: &Path, given: &Option<String>) -> Result<String, String> {
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
     {
-        Some(e) if ["d64", "x64", "d71", "d81", "g64", "atr"].contains(&e.as_str()) => Ok(e),
+        Some(e)
+            if ["d64", "x64", "d71", "d81", "g64", "atr", "msa", "adf"].contains(&e.as_str()) =>
+        {
+            Ok(e)
+        }
         Some(e) if e == "dsk" || e == "edsk" => Ok("dsk".to_string()),
         Some(e) if e == "st" => Ok("st".to_string()),
         _ => Err(format!(
-            "cannot tell the format from \"{}\"; name it .d64/.x64/.d71/.d81/.dsk/.st/.atr or give --format (see `rcdisk formats`)",
+            "cannot tell the format from \"{}\"; name it .d64/.x64/.d71/.d81/.dsk/.st/.msa/.adf/.atr or give --format (see `rcdisk formats`)",
             path.display()
         )),
     }
@@ -498,7 +502,9 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     .pretty(),
                 );
             } else {
-                if disk.format() == "dsk" || disk.format().starts_with("st") {
+                let plain = matches!(disk.format().as_str(), "dsk" | "msa" | "adf")
+                    || disk.format().starts_with("st");
+                if plain {
                     // CP/M: name, size, type and what the header says.
                     for f in disk.files() {
                         let size = f.size.map_or(String::new(), |s| format!("{s}"));
@@ -509,7 +515,12 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         };
                         rc_common::out(&format!("{:<14}{size:>8}  {}{flags}\n", f.name, f.kind));
                     }
-                    rc_common::out(&format!("{} KB free.\n", disk.free_blocks()));
+                    let unit = if disk.format() == "adf" {
+                        "blocks"
+                    } else {
+                        "KB"
+                    };
+                    rc_common::out(&format!("{} {unit} free.\n", disk.free_blocks()));
                     return Ok(ExitCode::SUCCESS);
                 }
                 let (name, id) = disk.label();

@@ -23,6 +23,30 @@ pub const ALL: &[Template] = &[
         extra_sources: &[],
     },
     Template {
+        machine: "vic20",
+        source_name: "main.asm",
+        // the code follows the 12-byte BASIC line `10 SYS 4109` at $1001
+        source: "* = $100D\nstart:  inc $900F          ; the screen and border colour change\n        jmp start\n",
+        layout: "machine = \"vic20\"\nentry = \"start\"\n\n[options]\nbasic_stub = true     # `10 SYS 4109`: RUN starts the program (unexpanded VIC-20)\n",
+        extra_sources: &[],
+    },
+    Template {
+        machine: "c128",
+        source_name: "main.asm",
+        // the code follows the 12-byte BASIC line `10 SYS 7181` at $1C01
+        source: "* = $1C0D\nstart:  inc $D020          ; the border flashes\n        jmp start\n",
+        layout: "machine = \"c128\"\nentry = \"start\"\n\n[options]\nbasic_stub = true     # `10 SYS 7181`: RUN starts the program (BASIC 7)\n",
+        extra_sources: &[],
+    },
+    Template {
+        machine: "zx81",
+        source_name: "main.asm",
+        // the code lives in the REM of line 1, which starts at 16514; line 2 is `RAND USR 16514`
+        source: ".org 16514\nstart:  ld a,0x26         ; the character \"A\"\n        rst 0x10           ; the ROM prints it\n        ret                ; back to BASIC\n",
+        layout: "machine = \"zx81\"\nentry = \"start\"\n",
+        extra_sources: &[],
+    },
+    Template {
         machine: "spectrum",
         source_name: "main.asm",
         source: ".org 0x8000\nstart:  ld a,2\n        out (254),a        ; red border\nhere:   jr here\n",

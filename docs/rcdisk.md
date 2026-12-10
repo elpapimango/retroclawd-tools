@@ -28,6 +28,8 @@ else overwrites an existing file without `--force`. Names may be patterns: `*` (
 | `.d64` (35 or 40 tracks, with or without error info) | yes | yes | 1541 |
 | `.x64` | yes | yes | a `.d64` behind a 64-byte header; `convert` to and from `.d64` changes only the container |
 | `.d71`, `.d81` | yes | yes | 1571, 1581 |
+| `.adf` (880 KB, OFS and FFS) | yes | yes | Amiga: `list` (recursive), `extract`, `add` (creates directories for `s/startup-sequence`; refuses an existing name). `rm` and `rename` are refused: the format crate has no delete or rename. `create` takes `adf`, `adf-ofs`, `adf-boot` |
+| `.msa` | yes | yes | Atari ST Magic Shadow Archiver: a `.st` with run-length packed tracks; opened as the `.st` inside and written back packed. `convert` goes to and from `.st` |
 | `.g64` | yes | no | the standard sectors are decoded; `convert --to d64` keeps those (copy protection is lost, and said so) |
 | `.dsk` / `.edsk` | yes | yes | CPCEMU standard and extended; CP/M with AMSDOS (CPC) or +3DOS (Spectrum +3) |
 | `.atr` | raw sectors | raw sectors | canonical 128/256-byte sectors; no DOS filesystem |

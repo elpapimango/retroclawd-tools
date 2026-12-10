@@ -22,6 +22,7 @@ zx81-snapshot.workspace = true
 cpc-snapshot.workspace = true
 cpc-cartridge.workspace = true
 c64-cartridge.workspace = true
+atari-media.workspace = true
 z80.workspace = true
 clap.workspace = true
 

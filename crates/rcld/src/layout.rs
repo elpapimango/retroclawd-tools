@@ -36,6 +36,12 @@ pub enum Value {
 #[serde(rename_all = "lowercase")]
 pub enum Machine {
     C64,
+    /// The Commodore VIC-20: 6502 code behind a BASIC `SYS` line, written as a `.prg` or on a disk.
+    Vic20,
+    /// The Commodore 128 in its own mode: 8502 code behind a BASIC 7 `SYS` line, written as a `.prg` or on a disk.
+    C128,
+    /// The Sinclair ZX81: Z80 code in a `REM` line, written as a `.p` or `.p81` program.
+    Zx81,
     Atari,
     Spectrum,
     Cpc,
@@ -70,6 +76,9 @@ impl Machine {
     pub fn name(self) -> &'static str {
         match self {
             Machine::C64 => "c64",
+            Machine::Vic20 => "vic20",
+            Machine::C128 => "c128",
+            Machine::Zx81 => "zx81",
             Machine::Atari => "atari",
             Machine::Spectrum => "spectrum",
             Machine::Cpc => "cpc",
@@ -226,7 +235,8 @@ pub struct Options {
     pub country: Option<u8>,
     pub version: Option<u8>,
     pub fix_checksum: Option<bool>,
-    /// Amiga: the memory the hunks load into (`any`, `chip`, `fast`), whether to write `HUNK_SYMBOL` blocks, the ADF
+    /// VIC-20: the memory the BASIC program starts in (`unexpanded` $1001, `3k` $0401, `8k` or more $1201). Amiga: the
+    /// memory the hunks load into (`any`, `chip`, `fast`), whether to write `HUNK_SYMBOL` blocks, the ADF
     /// file system (`ofs` default, `ffs`), whether the disk boots (default true), the startup sequence text (default
     /// the program's name).
     pub memory: Option<String>,

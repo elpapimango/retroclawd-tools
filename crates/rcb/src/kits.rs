@@ -14,6 +14,21 @@ pub const ALL: &[Kit] = &[
         text: include_str!("../kits/c64.inc"),
     },
     Kit {
+        machine: "vic20",
+        about: "VIC, VIAs, joystick bits, colours, KERNAL calls",
+        text: include_str!("../kits/vic20.inc"),
+    },
+    Kit {
+        machine: "c128",
+        about: "VIC-IIe, SID, CIAs, VDC and MMU ports, KERNAL calls",
+        text: include_str!("../kits/c128.inc"),
+    },
+    Kit {
+        machine: "zx81",
+        about: "system variables, keyboard rows, ROM routines, character codes",
+        text: include_str!("../kits/zx81.inc"),
+    },
+    Kit {
         machine: "spectrum",
         about: "screen, attributes, ULA ports, keyboard rows, AY, ROM routines",
         text: include_str!("../kits/spectrum.inc"),

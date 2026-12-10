@@ -5,11 +5,13 @@
 //! crates; this layer only maps it to common operations. The trait is deliberately small and
 //! provisional: more systems (CP/M `.dsk` next) will show what it is missing.
 
+pub mod adf;
 pub mod atari;
 pub mod backup;
 pub mod cbm;
 pub mod cpm;
 pub mod hd;
+pub mod msa;
 pub mod st;
 
 /// One file in a directory listing.
@@ -124,6 +126,13 @@ pub const FORMATS: &[(&str, &str)] = &[
     ("dsk-plus3", "Spectrum +3 format, 173 KB free (+3DOS)"),
     ("st", "Atari ST, 80 tracks, double sided, 720 KB (FAT12)"),
     ("st-ss", "Atari ST, 80 tracks, single sided, 360 KB (FAT12)"),
+    (
+        "msa",
+        "Atari ST .msa: a .st with packed tracks (convert only)",
+    ),
+    ("adf", "Amiga, 880 KB, FFS"),
+    ("adf-ofs", "Amiga, 880 KB, OFS"),
+    ("adf-boot", "Amiga, 880 KB, FFS with the standard boot code"),
 ];
 
 /// Which format a file is, from its name and, failing that, its size and magic.
@@ -142,7 +151,15 @@ pub fn sniff(name: &str, bytes: &[u8]) -> Result<&'static str, String> {
         Some("dsk") | Some("edsk") => return Ok("dsk"),
         Some("atr") => return Ok("atr"),
         Some("st") => return Ok("st"),
+        Some("msa") => return Ok("msa"),
+        Some("adf") => return Ok("adf"),
         _ => {}
+    }
+    if msa::is_msa(bytes) {
+        return Ok("msa");
+    }
+    if bytes.starts_with(b"DOS") && matches!(bytes.len(), 901_120 | 1_802_240) {
+        return Ok("adf");
     }
     if bytes.starts_with(b"MV - CPC") || bytes.starts_with(b"EXTENDED CPC DSK") {
         return Ok("dsk");
@@ -161,7 +178,7 @@ pub fn sniff(name: &str, bytes: &[u8]) -> Result<&'static str, String> {
         349696 | 351062 => Ok("d71"),
         819200 | 822400 => Ok("d81"),
         n => Err(format!(
-            "cannot tell what kind of disk image {name} is ({n} bytes); name it .d64, .d71, .d81, .x64, .g64, .dsk or .atr"
+            "cannot tell what kind of disk image {name} is ({n} bytes); name it .d64, .d71, .d81, .x64, .g64, .dsk, .st, .msa, .adf or .atr"
         )),
     }
 }
@@ -174,6 +191,8 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Box<dyn Disk>, String> {
         ),
         "dsk" => cpm::open(bytes),
         "st" => st::open(bytes),
+        "msa" => msa::open(bytes),
+        "adf" => adf::open(bytes),
         format => cbm::open(format, bytes),
     }
 }
@@ -184,6 +203,10 @@ pub fn create(format: &str, name: Option<&str>, id: Option<&str>) -> Result<Box<
         cpm::create(format)
     } else if format.starts_with("st") {
         st::create(format)
+    } else if format.starts_with("adf") {
+        adf::create(format, name)
+    } else if format == "msa" {
+        Err("an .msa is made by converting a .st: rcdisk convert disk.st disk.msa".to_string())
     } else {
         cbm::create(format, name, id)
     }
@@ -192,7 +215,20 @@ pub fn create(format: &str, name: Option<&str>, id: Option<&str>) -> Result<Box<
 /// Copies the contents of `source` into a new image of `format`. Returns the image and what was
 /// left behind.
 pub fn convert(source: &dyn Disk, format: &str) -> Result<(Box<dyn Disk>, Vec<String>), String> {
-    let cbm_to_cbm = !format.starts_with("dsk") && !source.format().starts_with("dsk");
+    if format == "msa" {
+        return if source.format().starts_with("st") {
+            Ok((msa::open(&msa::encode(&source.to_bytes())?)?, Vec::new()))
+        } else {
+            Err("only a .st (or .msa) can become an .msa".to_string())
+        };
+    }
+    if source.format() == "msa" && format.starts_with("st") {
+        // the same disk without the packing
+        return Ok((st::open(&msa::decode(&source.to_bytes())?)?, Vec::new()));
+    }
+    let foreign =
+        |f: &str| f.starts_with("dsk") || f.starts_with("adf") || f.starts_with("st") || f == "msa";
+    let cbm_to_cbm = !foreign(format) && !foreign(&source.format());
     if cbm_to_cbm {
         return cbm::convert(source, format);
     }

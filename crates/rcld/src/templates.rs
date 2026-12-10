@@ -3,6 +3,9 @@
 pub fn template(machine: &str) -> Option<&'static str> {
     Some(match machine {
         "c64" => C64,
+        "vic20" => VIC20,
+        "c128" => C128,
+        "zx81" => ZX81,
         "spectrum" => SPECTRUM,
         "cpc" => CPC,
         "atari-st" => ATARI_ST,
@@ -210,4 +213,46 @@ output = "mygame.x"              # a Human68k executable
 
 [[input]]
 asm = ["main.s"]                 # 68000 source with sections .text .data .bss
+"#;
+
+const VIC20: &str = r#"# rcld layout for the Commodore VIC-20.  rcld build this-file.toml
+machine = "vic20"
+name = "MYGAME"
+entry = "start"
+output = "mygame.prg"            # .prg  .d64  .bin
+
+[[input]]
+asm = ["main.asm"]               # 6502 sources; the first byte of the code goes at the address of its `* =`
+
+[options]
+# memory = "unexpanded"          # where BASIC starts: unexpanded $1001 (default), "3k" $0401, "8k" (or more) $1201
+# basic_stub = true              # 10 SYS <entry> at that address (default: on when the code does not start there)
+# disk_name = "MY GAME"
+"#;
+
+const C128: &str = r#"# rcld layout for the Commodore 128 (its own mode, not the C64's).  rcld build this-file.toml
+machine = "c128"
+name = "MYGAME"
+entry = "start"
+output = "mygame.prg"            # .prg  .d64  .d71  .d81  .bin
+
+[[input]]
+asm = ["main.asm"]               # 6502 (8502) sources; BASIC 7 keeps its program at $1C01
+
+[options]
+# basic_stub = true              # 10 SYS <entry> at $1C01 (default: on when the code does not start there)
+# disk_name = "MY GAME"
+"#;
+
+const ZX81: &str = r#"# rcld layout for the Sinclair ZX81 (16K).  rcld build this-file.toml
+machine = "zx81"
+name = "MYGAME"
+entry = "start"
+output = "mygame.p"              # .p  .p81 (the same with the program's name in front)
+
+[[input]]
+asm = ["main.asm"]               # Z80 sources, starting `.org 16514`: the code lives in the REM of line 1
+
+[options]
+# region = "pal"                 # "ntsc" for a 60 Hz machine (the display margin)
 "#;

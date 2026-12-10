@@ -111,6 +111,32 @@ fn run_arguments_come_from_the_table_or_the_machine() {
     assert_eq!(a[1], "--rom");
     let a = p.run_args(true).unwrap();
     assert!(a.contains(&"--symbols".to_string()));
+    for (machine, id, flag) in [
+        ("zx81", "zx81", "--snapshot"),
+        ("vic20", "vic20", "--program"),
+        ("c128", "c128", "--program"),
+    ] {
+        let p = Project::parse(
+            &d,
+            &format!("machine = \"{machine}\"\n[project]\nname = \"x\"\n"),
+        )
+        .unwrap();
+        let a = p.run_args(false).unwrap();
+        assert_eq!((a[0].as_str(), a[1].as_str()), (id, flag), "{machine}");
+    }
+    // The C64 and C128 jump to the load address of a bare --program, which is the BASIC SYS line; --run makes the
+    // machine start the program the way BASIC does (checked in the emulator 2026-12-10: the border turns red).
+    for machine in ["c64", "c128"] {
+        let p = Project::parse(
+            &d,
+            &format!("machine = \"{machine}\"\n[project]\nname = \"x\"\n"),
+        )
+        .unwrap();
+        let a = p.run_args(false).unwrap();
+        assert!(a.contains(&"--run".to_string()), "{machine}: {a:?}");
+    }
+    let p = Project::parse(&d, "machine = \"vic20\"\n[project]\nname = \"x\"\n").unwrap();
+    assert!(!p.run_args(false).unwrap().contains(&"--run".to_string()));
     let p = Project::parse(&d, "machine = \"snes\"\n[project]\nname = \"x\"\n").unwrap();
     assert!(
         p.run_args(false)

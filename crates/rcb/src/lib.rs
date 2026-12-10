@@ -34,7 +34,8 @@ pub struct Project {
 /// The usual extension of a machine's image (what `rcb build` writes by default).
 pub fn default_extension(m: Machine) -> &'static str {
     match m {
-        Machine::C64 => "prg",
+        Machine::C64 | Machine::Vic20 | Machine::C128 => "prg",
+        Machine::Zx81 => "p",
         Machine::Atari => "xex",
         Machine::Spectrum => "tap",
         Machine::Cpc => "dsk",
@@ -56,6 +57,9 @@ pub fn default_extension(m: Machine) -> &'static str {
 pub fn machines() -> Vec<(Machine, Option<&'static str>)> {
     vec![
         (Machine::C64, Some("c64")),
+        (Machine::Vic20, Some("vic20")),
+        (Machine::C128, Some("c128")),
+        (Machine::Zx81, Some("zx81")),
         (Machine::Atari, Some("atari-800xl")),
         (Machine::Spectrum, Some("zx-spectrum")),
         (Machine::Cpc, Some("cpc6128")),
@@ -67,7 +71,7 @@ pub fn machines() -> Vec<(Machine, Option<&'static str>)> {
         (Machine::SegaCd, Some("segacd")),
         (Machine::Nes, None),
         (Machine::Snes, None),
-        (Machine::Amiga, None),
+        (Machine::Amiga, Some("amiga-500")),
         (Machine::X68000, None),
     ]
 }
@@ -254,12 +258,20 @@ impl Project {
                     .to_ascii_lowercase();
                 let flag = match ext.as_str() {
                     "tap" | "tzx" => "--tape",
-                    "dsk" | "d64" | "d81" | "adf" | "st" => "--disk",
+                    "dsk" | "d64" | "d71" | "d81" | "adf" | "st" => "--disk",
+                    "p" | "p81" => "--snapshot",
                     "iso" | "cue" | "chd" => "--disc",
                     "prg" | "xex" => "--program",
                     _ => "--rom",
                 };
-                vec![id.to_string(), flag.to_string(), out]
+                let mut v = vec![id.to_string(), flag.to_string(), out];
+                // A bare `--program` jumps to the PRG's load address, which holds the BASIC `SYS` line, not code. The C64
+                // and C128 have `--run`, which starts the program as BASIC's `RUN` does (the VIC-20 has no such option:
+                // docs/decisions/vic20.md).
+                if matches!(self.machine, Machine::C64 | Machine::C128) && ext == "prg" {
+                    v.push("--run".to_string());
+                }
+                v
             }
         };
         if debug {

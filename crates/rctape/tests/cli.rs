@@ -175,7 +175,7 @@ fn convert_between_tap_and_tzx_keeps_the_data() {
     assert!(fails(&["convert", &p, &t.path("p.tap")]).contains("--lossy"));
     ok(&["convert", &p, &t.path("p.tap"), "--lossy"]);
     assert_eq!(t.read("p.tap"), t.read("two.tap"));
-    assert!(fails(&["convert", &tape, &t.path("x.wav")]).contains(".tap or .tzx"));
+    assert!(fails(&["convert", &tape, &t.path("x.wav")]).contains(".tap, .tzx or .cdt"));
 }
 
 fn cut_rm_merge_split() {

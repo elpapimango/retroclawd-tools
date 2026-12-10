@@ -3,7 +3,7 @@
 ```
 rcld build     LAYOUT [-o OUTPUT] [--map FILE] [--symbols FILE] [-D NAME=VALUE]... [--force]
 rcld inspect   IMAGE.xex
-rcld template  c64|spectrum|cpc
+rcld template  c64|vic20|c128|zx81|spectrum|cpc
 ```
 
 `rcld` is the last step of the tool chain: it takes what `rcasm` makes (or raw binaries and `.prg` files), puts it in
@@ -15,7 +15,7 @@ A layout is a TOML file; every path in it is relative to the layout file, and `r
 point. Nothing overwrites an existing file without `--force`.
 
 ```toml
-machine = "c64"                  # c64 | spectrum | cpc | atari | atari-st | pcengine | generic (needs cpu = "6502", "z80" or "huc6280")
+machine = "c64"                  # c64 | vic20 | c128 | zx81 | spectrum | cpc | atari | atari-st | pcengine | generic (needs cpu = "6502", "z80" or "huc6280")
 name = "MYGAME"                  # program name on the medium (tape header, disk file, cartridge)
 entry = "start"                  # a symbol of the inputs, or an address
 output = "mygame.d64"            # the extension chooses the image; `rcld build -o` overrides
@@ -105,6 +105,19 @@ a cartridge, a CP/M binary) is an error naming its addresses unless `gaps = "fil
 its range and size and how full each region is; `--symbols` writes the labels of the sources in the format
 `retroclawd --symbols` reads.
 
+## VIC-20, C128 and ZX81
+
+| Machine | Outputs | What it is |
+|---|---|---|
+| `vic20` | `.prg`, `.d64`, `.bin` | Like the C64, with the BASIC `SYS` line at where BASIC starts: `$1001` unexpanded (default), `$0401` with `memory = "3k"`, `$1201` with `memory = "8k"` or more. Code that sits at that address is left alone. |
+| `c128` | `.prg`, `.d64`, `.d71`, `.d81`, `.bin` | C128 mode. BASIC 7 keeps its program at `$1C01`, where the `SYS` line goes. |
+| `zx81` | `.p`, `.p81`, `.bin` | A program file as `SAVE` writes it: system variables from `$4009`, line 1 `REM` holding the code (so the code must start at 16514, `.org 16514`), line 2 `RAND USR <entry>`, a collapsed display file and the variables. `.p81` adds the program's name. `region = "ntsc"` sets MARGIN for 60 Hz (default PAL). A `$76` byte in the code does not stop it running but stops `LIST` at that byte. |
+
+The BASIC layouts and the ZX81 system variable values are written from the published memory maps and ROM listings,
+checked by reading the images back with `rcsnap` and `rctape`, and run in the emulator on 2026-12-10: the C128 `SYS 7181` line
+and the C64's start the program under `--run`, the VIC-20 `.prg` runs from a `.d64` with `LOAD"T",8` and `RUN`, the ZX81 `.p`
+prints its character and returns with report `0/2`.
+
 ## C64
 
 | Output | What it is |
@@ -143,7 +156,7 @@ the loader's `CLEAR`, `LOAD ""CODE` and `RANDOMIZE USR` into the program, and a 
 
 ## Not done
 
-* No CPC tape (`.cdt`), no ZX81 `.p`, no CPC Plus `.cpr` output; no 128K snapshots; no bank-switched C64 cartridges.
+* No CPC tape (`.cdt`) output (see `docs/decisions/cpc.md`), no CPC Plus `.cpr` output; no 128K snapshots; no bank-switched C64 cartridges.
 * Sources are assembled as one program, so there are no separately assembled modules to link; `asm` pieces are all
   named "assembled code" in messages and the map.
 * A `.prg` input's BASIC stub is not parsed; a `.tap` on the Spectrum has one program.

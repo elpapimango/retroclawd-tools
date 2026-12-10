@@ -659,3 +659,174 @@ fn a_layout_can_take_vasm_oldstyle_sources() {
         .unwrap();
     assert!(e.contains("masm"), "{e}");
 }
+
+// ---- VIC-20, C128 and ZX81 ----
+
+#[test]
+fn a_vic20_prg_starts_basic_where_the_memory_says() {
+    for (memory, base) in [
+        ("", 0x1001u16),
+        ("memory = \"unexpanded\"", 0x1001),
+        ("memory = \"3k\"", 0x0401),
+        ("memory = \"8k\"", 0x1201),
+    ] {
+        // the code follows the 12-byte stub `10 SYS <entry>` (a four-digit entry)
+        let entry = base + 12;
+        let code = format!("* = ${entry:04X}\nstart: inc $900F\n jmp start\n");
+        let p = Project::new("vic20");
+        p.file("main.asm", &code);
+        let layout = format!(
+            "machine = \"vic20\"\nname = \"HELLO\"\nentry = \"start\"\n[[input]]\nasm = \"main.asm\"\n[options]\n{memory}\n"
+        );
+        let b = p.build(&layout, "hello.prg").unwrap();
+        // the load address is where BASIC starts; the stub is the line `10 SYS <entry>`
+        assert_eq!(b.bytes[..2], base.to_le_bytes(), "{memory}");
+        assert_eq!(b.bytes[4..6], 10u16.to_le_bytes());
+        assert_eq!(b.bytes[6], 0x9E, "SYS");
+        assert_eq!(&b.bytes[7..11], entry.to_string().as_bytes());
+        // the link points at the end of the line, 10 bytes after the load address's first byte
+        let next = u16::from_le_bytes([b.bytes[2], b.bytes[3]]);
+        assert_eq!(next, base + 10, "{memory}");
+    }
+    let p = Project::new("vic20-bad");
+    p.file("main.asm", "* = $100D\nstart: jmp start\n");
+    let err = p
+        .build(
+            "machine = \"vic20\"\nentry = \"start\"\n[[input]]\nasm = \"main.asm\"\n[options]\nmemory = \"1m\"\n",
+            "x.prg",
+        )
+        .unwrap_err();
+    assert!(err.contains("unexpanded"), "{err}");
+}
+
+#[test]
+fn a_vic20_and_a_c128_program_go_on_a_disk() {
+    for (machine, base, formats) in [
+        ("vic20", 0x1001u16, vec!["d64"]),
+        ("c128", 0x1C01, vec!["d64", "d71", "d81"]),
+    ] {
+        for format in formats {
+            let p = Project::new("cbmdisk");
+            p.file(
+                "main.asm",
+                &format!("* = ${:04X}\nstart: jmp start\n", base + 12),
+            );
+            let layout = format!(
+                "machine = \"{machine}\"\nname = \"GAME\"\nentry = \"start\"\n[[input]]\nasm = \"main.asm\"\n"
+            );
+            let b = p.build(&layout, &format!("game.{format}")).unwrap();
+            let disk = rcdisk::open(&format!("game.{format}"), &b.bytes).unwrap();
+            let files = disk.read("GAME", &rcdisk::ReadOptions::default()).unwrap();
+            assert_eq!(files[0].data[..2], base.to_le_bytes(), "{machine} {format}");
+        }
+    }
+}
+
+#[test]
+fn a_c128_prg_starts_basic_7_at_1c01() {
+    let p = Project::new("c128");
+    p.file("main.asm", "* = $1C0D\nstart: jmp start\n");
+    let b = p
+        .build(
+            "machine = \"c128\"\nname = \"HELLO\"\nentry = \"start\"\n[[input]]\nasm = \"main.asm\"\n",
+            "hello.prg",
+        )
+        .unwrap();
+    assert_eq!(b.bytes[..2], [0x01, 0x1C]);
+    assert_eq!(b.bytes[6], 0x9E);
+    assert_eq!(&b.bytes[7..11], b"7181", "SYS 7181 = $1C0D");
+}
+
+const ZX81_LAYOUT: &str =
+    "machine = \"zx81\"\nname = \"hello\"\nentry = \"start\"\n[[input]]\nasm = \"main.asm\"\n";
+
+#[test]
+fn a_zx81_program_is_a_rem_line_of_code_and_a_rand_usr_line() {
+    let p = Project::new("zx81");
+    p.file("main.asm", ".org 16514\nstart: ld a,1\n jr start\n");
+    let b = p.build(ZX81_LAYOUT, "hello.p").unwrap();
+    let data = &b.bytes;
+    let word = |at: usize| usize::from(u16::from_le_bytes([data[at], data[at + 1]]));
+    // the system variables, as the ROM's SAVE writes them: the file runs from $4009 to E_LINE
+    assert_eq!(0x4009 + data.len(), word(11), "E_LINE ends the file");
+    assert_eq!(word(32), 0x407D, "NXTLIN is the first line");
+    assert_eq!(data[31], 55, "MARGIN, PAL");
+    // line 1: number 1 (big endian), length, REM, the code, NEWLINE
+    let l1 = 0x407D - 0x4009;
+    assert_eq!(&data[l1..l1 + 2], &[0, 1]);
+    assert_eq!(data[l1 + 4], 0xEA, "REM");
+    assert_eq!(
+        &data[l1 + 5..l1 + 9],
+        &[0x3E, 0x01, 0x18, 0xFC],
+        "the code at $4082"
+    );
+    assert_eq!(data[l1 + 9], 0x76);
+    // line 2: RAND USR 16514 with its hidden five-byte number
+    let l2 = l1 + 10;
+    assert_eq!(&data[l2..l2 + 2], &[0, 2]);
+    assert_eq!(&data[l2 + 4..l2 + 6], &[0xF9, 0xD4], "RAND USR");
+    let digits = [0x1D, 0x22, 0x21, 0x1D, 0x20]; // 1 6 5 1 4
+    assert_eq!(&data[l2 + 6..l2 + 11], &digits);
+    assert_eq!(
+        &data[l2 + 11..l2 + 17],
+        &[0x7E, 0x8F, 0x01, 0x04, 0x00, 0x00]
+    );
+    // the display file is collapsed (25 NEWLINEs) and the variables end in $80
+    // line 1 is 10 bytes, line 2 is 4 + RAND USR + 5 digits + 6 hidden + NEWLINE = 18
+    assert_eq!(word(3), 0x407D + 10 + 18, "D_FILE");
+    assert_eq!(&data[word(3) - 0x4009..][..25], &[0x76; 25]);
+    assert_eq!(word(7), word(3) + 25, "VARS");
+    assert_eq!(*data.last().unwrap(), 0x80);
+    // rcsnap reads the same facts back
+    let facts = rcsnap::zx81::facts(data).unwrap();
+    assert_eq!(facts.lines, 2);
+    assert_eq!((facts.first_line, facts.last_line), (Some(1), Some(2)));
+    assert_eq!(usize::from(facts.e_line), word(11));
+}
+
+#[test]
+fn a_zx81_p81_has_the_name_and_the_same_program() {
+    let p = Project::new("zx81-p81");
+    p.file("main.asm", ".org 16514\nstart: jr start\n");
+    let plain = p.build(ZX81_LAYOUT, "hello.p").unwrap();
+    let named = p.build(ZX81_LAYOUT, "hello.p81").unwrap();
+    let parsed = rcsnap::zx81::parse(&named.bytes, true).unwrap();
+    assert_eq!(parsed.name.as_deref(), Some("HELLO"));
+    assert_eq!(parsed.data, plain.bytes);
+}
+
+#[test]
+fn a_zx81_program_must_start_at_16514_and_fit() {
+    let p = Project::new("zx81-bad");
+    p.file("main.asm", ".org 0x8000\nstart: jr start\n");
+    let err = p.build(ZX81_LAYOUT, "hello.p").unwrap_err();
+    assert!(err.contains("16514"), "{err}");
+    p.file("main.asm", ".org 16514\nstart: jr start\n");
+    let err = p
+        .build(
+            &format!("{ZX81_LAYOUT}[options]\nregion = \"secam\"\n"),
+            "hello.p",
+        )
+        .unwrap_err();
+    assert!(err.contains("pal or ntsc"), "{err}");
+    let ntsc = p
+        .build(
+            &format!("{ZX81_LAYOUT}[options]\nregion = \"ntsc\"\n"),
+            "hello.p",
+        )
+        .unwrap();
+    assert_eq!(ntsc.bytes[31], 31, "MARGIN, NTSC");
+}
+
+#[test]
+fn zx81_numbers_have_the_hidden_five_byte_form() {
+    // 1 = $81 00 00 00 00 and 2 = $82 00 00 00 00 are the known forms; 0 is five zero bytes
+    assert_eq!(rcld::basic::zx81_number(1), [0x1D, 0x7E, 0x81, 0, 0, 0, 0]);
+    assert_eq!(rcld::basic::zx81_number(2), [0x1E, 0x7E, 0x82, 0, 0, 0, 0]);
+    assert_eq!(rcld::basic::zx81_number(0), [0x1C, 0x7E, 0, 0, 0, 0, 0]);
+    // 3 = 0.75 * 2^2: the first mantissa bit after the leading one is set
+    assert_eq!(
+        rcld::basic::zx81_number(3),
+        [0x1F, 0x7E, 0x82, 0x40, 0, 0, 0]
+    );
+}
