@@ -97,14 +97,21 @@ fn a_cdt_is_read_listed_and_written_back_byte_for_byte() {
     ok(&["validate", &cdt]);
 }
 
+/// One cassette record as the OS reads it. The checksum counts every byte of the record including the two `55`
+/// sync bytes: the scenario cassette `atari800-boot.cas` has it that way and the emulator's OS boots it (2026-12-10;
+/// the first version of `validate` left the sync bytes out and called that file damaged).
 fn sio_record(control: u8, data: &[u8; 128]) -> Vec<u8> {
-    let mut frame = vec![control];
-    frame.extend_from_slice(data);
-    let sum = rctape::records::sio_checksum(&frame);
-    let mut record = vec![0x55, 0x55];
-    record.extend(frame);
+    let mut record = vec![0x55, 0x55, control];
+    record.extend_from_slice(data);
+    let sum = rctape::records::sio_checksum(&record);
     record.push(sum);
     record
+}
+
+#[test]
+fn a_cassette_record_checksum_counts_the_sync_bytes() {
+    // 55 + 55 + FC = 1A6, the carry added back: A7. Worked by hand, not by the function under test.
+    assert_eq!(*sio_record(0xFC, &[0; 128]).last().unwrap(), 0xA7);
 }
 
 fn chunk(tag: &[u8; 4], aux: u16, data: &[u8]) -> Vec<u8> {

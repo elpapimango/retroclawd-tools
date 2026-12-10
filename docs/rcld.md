@@ -114,7 +114,9 @@ its range and size and how full each region is; `--symbols` writes the labels of
 | `zx81` | `.p`, `.p81`, `.bin` | A program file as `SAVE` writes it: system variables from `$4009`, line 1 `REM` holding the code (so the code must start at 16514, `.org 16514`), line 2 `RAND USR <entry>`, a collapsed display file and the variables. `.p81` adds the program's name. `region = "ntsc"` sets MARGIN for 60 Hz (default PAL). A `$76` byte in the code does not stop it running but stops `LIST` at that byte. |
 
 The BASIC layouts and the ZX81 system variable values are written from the published memory maps and ROM listings,
-checked by reading the images back with `rcsnap` and `rctape`; no emulator has run them.
+checked by reading the images back with `rcsnap` and `rctape`, and run in the emulator on 2026-12-10: the C128 `SYS 7181` line
+and the C64's start the program under `--run`, the VIC-20 `.prg` runs from a `.d64` with `LOAD"T",8` and `RUN`, the ZX81 `.p`
+prints its character and returns with report `0/2`.
 
 ## C64
 

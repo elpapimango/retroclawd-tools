@@ -38,9 +38,13 @@ CPU columns: 6502 family, Z80, HuC6280, 65C816 and 68000 are assembled and disas
   (`docs/rcc/abi/`). The architecture review proposes the order 68000, HuC6280, 6502, 65C816; no Z80 backend is proposed.
 * Notes that qualify a *supported* cell: `.atr` is sector-level only (no Atari DOS files, `docs/decisions/atari.md`);
   `.adf` has no `rm` or `rename` (`docs/decisions/amiga.md`); `.cdt` CRCs are not checked (`docs/decisions/cpc.md`).
-* Nothing in the new cells (CPC `.cdt`, Atari `.cas` and `.car`, ZX81 tape, `.adf`, `.msa`, VIC-20, C128 and ZX81 targets)
-  has been run in the emulator: no ROMs exist on the machine this was built on. They are checked by round trips and by
-  reading images back with the other tools.
+* The new outputs were run in the emulator on 2026-12-10 (`docs/audits/2026-12-09-followup.md`, item 3): the CPC `.cdt`
+  is read by the firmware's own tape loader ("Loading Unnamed file block 2", as `rctape list` shows it); Atari `.xex`,
+  `.car` and `.cas` boot (the `.cas` is the manifest's S3-cas cassette); the ST `.msa` boots to the same picture as its
+  `.st`; the Amiga `.adf` boots on Kickstart 1.3 to the CLI and runs its startup-sequence; the VIC-20 (from a `.d64` with
+  `LOAD`/`RUN`), C64 and C128 programs and the ZX81 `.p` run. Defects found and fixed: the Amiga disk's international
+  filesystem flag (Kickstart 1.3 refused it), `rcb run` for the C64 and C128 (needs `--run`), and `rctape validate`'s Atari
+  cassette checksum (the sync bytes count). Open: `rcb run` for the VIC-20 (`docs/decisions/vic20.md`).
 
 ## Adding a machine
 

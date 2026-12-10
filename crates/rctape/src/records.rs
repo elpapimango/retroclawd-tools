@@ -4,7 +4,8 @@
 //!
 //! `.cas`: <https://a8cas.sourceforge.net/format-cas.html> `[H]`. A `data` chunk holds one cassette record as the
 //! computer reads it: `55 55`, a control byte (`FC` full, `FA` short, `FE` end), 128 data bytes and an SIO checksum
-//! (the sum of control and data with the carry added back in). Records of any other shape are listed as raw data.
+//! (the sum of all the bytes before it, the two `55` sync bytes included, with the carry added back in:
+//! the emulator's OS boots the scenario cassette that has it so). Records of any other shape are listed as raw data.
 
 use rcsnap::zx81;
 
@@ -72,7 +73,7 @@ pub fn parse_cas(bytes: &[u8], stem: &str) -> Result<Records, String> {
                     [0x55, 0x55, control @ (0xFC | 0xFA | 0xFE), body @ .., sum]
                         if body.len() == 128 =>
                     {
-                        let ok = sio_checksum(&data[2..data.len() - 1]) == *sum;
+                        let ok = sio_checksum(&data[..data.len() - 1]) == *sum;
                         checksum_ok = Some(ok);
                         if !ok {
                             problems.push(format!("record {index}: the checksum is wrong"));
