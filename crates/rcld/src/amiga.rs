@@ -293,7 +293,8 @@ pub fn build(
                 .or_else(|| layout.name.clone())
                 .unwrap_or_else(|| "Program".to_string()),
             fs,
-            intl: true,
+            // not international: Kickstart 1.3 refuses DOS and DOS disks (tests/amiga_x68000.rs)
+            intl: false,
             high_density: false,
             boot_code: bootable.then(|| adf::STANDARD_BOOT_CODE.to_vec()),
         })

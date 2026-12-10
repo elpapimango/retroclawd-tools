@@ -264,7 +264,14 @@ impl Project {
                     "prg" | "xex" => "--program",
                     _ => "--rom",
                 };
-                vec![id.to_string(), flag.to_string(), out]
+                let mut v = vec![id.to_string(), flag.to_string(), out];
+                // A bare `--program` jumps to the PRG's load address, which holds the BASIC `SYS` line, not code. The C64
+                // and C128 have `--run`, which starts the program as BASIC's `RUN` does (the VIC-20 has no such option:
+                // docs/decisions/vic20.md).
+                if matches!(self.machine, Machine::C64 | Machine::C128) && ext == "prg" {
+                    v.push("--run".to_string());
+                }
+                v
             }
         };
         if debug {
