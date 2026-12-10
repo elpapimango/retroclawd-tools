@@ -71,7 +71,7 @@ pub fn machines() -> Vec<(Machine, Option<&'static str>)> {
         (Machine::SegaCd, Some("segacd")),
         (Machine::Nes, None),
         (Machine::Snes, None),
-        (Machine::Amiga, None),
+        (Machine::Amiga, Some("amiga-500")),
         (Machine::X68000, None),
     ]
 }

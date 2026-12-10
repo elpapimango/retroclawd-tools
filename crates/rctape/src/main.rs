@@ -14,6 +14,7 @@ use std::process::ExitCode;
     about = "Look inside, cut, merge, split, clean up and convert tape images",
     long_about = "Look inside, cut, merge, split, clean up and convert tape images.\n\n\
         ZX Spectrum .tap and .tzx are handled block by block, so a file written back is what was read. \
+        Amstrad CPC .cdt (a .tzx of CPC records), Atari .cas and ZX81 .p/.p81 are listed, described and extracted. \
         Commodore .t64 can be listed and extracted, a raw Commodore .tap can be described. \
         C16/Plus4 version-2 .tap can also be structurally validated and normalized to another .tap.\n\n\
         VIC-20 version-0/1 .tap can be inspected, structurally validated and normalized; from-prg creates a KERNAL recording.\n\n\

@@ -18,6 +18,7 @@ Nothing overwrites an existing file without `--force`. The kind of a file is dec
 | ZX Spectrum `.z80` (v1-v3), `.sna` (48K, 128K), `.szx` | yes | yes | into each other |
 | ZX81 `.p`, `.81`, `.p81` | yes | yes (addresses from 0x4009) | `.p` / `.81` <-> `.p81` |
 | Amstrad CPC `.sna` (v1-v3) | yes | yes | to another version |
+| Atari 8-bit `.car` | yes | no | 8K / 16K cartridges <-> raw `.bin` / `.rom`; `info` names the mapper type; `extract` writes `cartridge.bin`. Banked types read but have no raw form |
 | C64 `.crt` | yes | no | plain 8K / 16K cartridges <-> raw `.bin`; `extract` writes the chips |
 | CPC Plus / GX4000 `.cpr` | yes | no | raw 16K pages <-> `.cpr`; `extract` writes the pages |
 

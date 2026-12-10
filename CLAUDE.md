@@ -48,18 +48,18 @@ crates/rcasm/       lib + bin: expr.rs (expressions), text.rs, cpu.rs (6502 and 
 crates/rcdis/       lib + bin: linear and flow disassembly, labels, symbols, `.byte` fallback, rcasm-checked
 crates/rcdisk/      lib + bin: a `Disk` trait (lib.rs) with three adapters: cbm.rs (d64/x64/d71/d81/g64 over cbm-dos),
                     cpm.rs (CPCEMU .dsk over dsk::cpm, AMSDOS/+3DOS headers) and st.rs (Atari ST .st, FAT12, `rcdisk
-                    boot` for an executable boot sector); main.rs is the CLI
+                    boot` for an executable boot sector), msa.rs (Atari ST .msa over st.rs) and adf.rs (Amiga OFS/FFS, no rm/rename); main.rs is the CLI
 crates/rctape/      lib + bin: tzx.rs (block model: ID + body, byte-exact round trip), spectrum.rs (header, checksum, BASIC
-                    lister), c64.rs (.t64, .tap facts over c64-tape), lib.rs (.tap, rows, selection, split, cleanup,
+                    lister), c64.rs (.t64, .tap facts over c64-tape), cpc.rs (CPC records inside .cdt), records.rs (Atari .cas, ZX81 .p/.p81), lib.rs (.tap, rows, selection, split, cleanup,
                     extract); main.rs is the CLI
 crates/rcchd/       lib + bin: cue.rs/gdi.rs/cdsrc.rs (CD sources), createcd.rs, extractcd.rs, rawio.rs (createraw/hd/dvd, extracts, copy,
                     metadata), hdgeom.rs (chdman's CHS guess, templates), types.rs (CHT2/CHGD text), report.rs; the CHD format, codecs
                     and writer are the `chd` crate of the Sega family
 crates/rcsnap/      lib + bin: spectrum.rs (one model for .z80/.sna/.szx, conversions with a list of what is lost), zx81.rs,
-                    carts.rs (.crt / .cpr <-> raw), lib.rs (detection, info); main.rs is the CLI
+                    carts.rs (.crt / .cpr <-> raw), Atari .car in lib.rs, lib.rs (detection, info); main.rs is the CLI
 crates/rcld/        lib + bin: layout.rs (TOML layout), place.rs (pieces, overlap / region / reserve checks, map), emit.rs (what
                     each machine and extension gets), basic.rs (the C64 `SYS` line, the Spectrum loader), templates.rs
-docs/               rcasm.md, rcdis.md, rcdisk.md, rctape.md, rcchd.md, rcsnap.md, rcld.md, rcar.md, formats.md (.rco/.rca)
+docs/               rcasm.md, rcdis.md, rcdisk.md, rctape.md, rcchd.md, rcsnap.md, rcld.md, rcar.md, formats.md (.rco/.rca), coverage.md (machine x tool matrix), decisions/, rcc/abi/ (planned)
 ```
 
 Each tool is a library crate (reusable) plus its binary. Common code goes into `rc-common`.
