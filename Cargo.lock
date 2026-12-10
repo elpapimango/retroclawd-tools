@@ -612,6 +612,7 @@ name = "rcdisk"
 version = "0.6.5"
 dependencies = [
  "clap",
+ "rc-amiga",
  "rc-atari-media",
  "rc-cbm-dos",
  "rc-common",
