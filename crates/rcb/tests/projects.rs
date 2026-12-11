@@ -52,6 +52,36 @@ fn every_template_builds_as_it_is() {
 }
 
 #[test]
+fn targets_lists_home_computers_first_then_consoles() {
+    let d = temp("targets");
+    let out = rcb(&["targets"], &d);
+    assert!(out.status.success());
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let home = text
+        .find("home computers:")
+        .expect("a home computers heading");
+    let consoles = text.find("consoles:").expect("a consoles heading");
+    assert!(home < consoles);
+    let position = |name: &str| {
+        text.find(&format!("  {name} "))
+            .unwrap_or_else(|| panic!("{name} missing:\n{text}"))
+    };
+    for name in ["c64", "amiga", "x68000"] {
+        assert!(position(name) < consoles, "{name} is a home computer");
+    }
+    for name in ["genesis", "neogeo", "nes", "snes", "pcengine"] {
+        assert!(position(name) > consoles, "{name} is a console");
+    }
+    // every machine appears once
+    let machines = rcb::machines().len();
+    assert_eq!(
+        text.lines().filter(|l| l.starts_with("  ")).count(),
+        machines
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn new_refuses_what_exists_and_unknown_machines() {
     let d = temp("new");
     assert!(rcb(&["new", "a", "--machine", "nes"], &d).status.success());

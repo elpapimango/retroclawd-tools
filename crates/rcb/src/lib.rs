@@ -76,6 +76,27 @@ pub fn machines() -> Vec<(Machine, Option<&'static str>)> {
     ]
 }
 
+/// Whether a machine is a home computer or a console, for the listing. The Neo Geo is listed as the AES console; an
+/// arcade (MVS) entry waits for a machine of its own (retroclawd TODO.md, 2026-12-11).
+pub fn is_console(machine: Machine) -> bool {
+    matches!(
+        machine,
+        Machine::PcEngine
+            | Machine::PcEngineCd
+            | Machine::Genesis
+            | Machine::NeoGeo
+            | Machine::SegaCd
+            | Machine::Nes
+            | Machine::Snes
+    )
+}
+
+/// `machines()` split into home computers and consoles, each in its order there.
+pub fn machines_by_kind() -> [(&'static str, Vec<(Machine, Option<&'static str>)>); 2] {
+    let (consoles, homes) = machines().into_iter().partition(|(m, _)| is_console(*m));
+    [("home computers", homes), ("consoles", consoles)]
+}
+
 /// Expands `*` in the last component of `pattern` (relative to `root`).
 pub fn glob(root: &Path, pattern: &str) -> Result<Vec<String>, String> {
     if !pattern.contains('*') {
