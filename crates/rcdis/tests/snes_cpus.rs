@@ -103,3 +103,55 @@ fn the_65816_refuses_the_16_bit_path() {
     let e = disassemble(&[0xEA], &Options::new(Cpu::W65816, 0x8000)).unwrap_err();
     assert!(e.contains("65816"), "{e}");
 }
+
+/// Real code: the first 4 KiB of up to 20 Super Nintendo images (every Nth, sorted) under `$RC_ROMS_DIR` (skipped when unset) disassembles and
+/// assembles back to the same bytes, in every starting width, and as SPC700 code too (any bytes decode).
+#[test]
+fn real_images_round_trip() {
+    let Some(dir) = std::env::var_os("RC_ROMS_DIR") else {
+        eprintln!("RC_ROMS_DIR unset: skipped");
+        return;
+    };
+    let mut stack = vec![std::path::PathBuf::from(dir)];
+    let mut images = Vec::new();
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "sfc") {
+                images.push(p);
+            }
+        }
+    }
+    images.sort();
+    let step = images.len().div_ceil(20).max(1);
+    let mut seen = 0;
+    for p in images.iter().step_by(step) {
+        {
+            {
+                let all = std::fs::read(p).unwrap();
+                let bytes = &all[..all.len().min(4 * 1024)];
+                for (m16, x16) in [(false, false), (true, true)] {
+                    let o = W65816Options {
+                        org: 0x80_8000,
+                        m16,
+                        x16,
+                        comments: false,
+                    };
+                    let dis = dis65816(bytes, &o).unwrap();
+                    assert_eq!(
+                        reassemble(&dis.source).1,
+                        bytes,
+                        "{} m16={m16}",
+                        p.display()
+                    );
+                }
+                let dis = disassemble(bytes, &Options::new(Cpu::Spc700, 0x0200)).unwrap();
+                assert_eq!(reassemble(&dis.source).1, bytes, "{} spc700", p.display());
+                seen += 1;
+            }
+        }
+    }
+    eprintln!("{seen} images");
+}

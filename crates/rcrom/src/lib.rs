@@ -1,11 +1,13 @@
-//! Mega Drive and PC Engine ROM images: what is in them, and the repairs that are safe to make.
+//! Mega Drive, PC Engine, NES and Super Nintendo ROM images: what is in them, and the repairs that are safe to make.
 //!
 //! Every layout fact here is marked with where it comes from. `[H]` is the public documentation recalled (the Sega Mega Drive
 //! header at `$100`, the Super Magic Drive `.smd` interleave); nothing here is read from another emulator's source.
 #![forbid(unsafe_code)]
 
 pub mod md;
+pub mod nes;
 pub mod pce;
+pub mod snes;
 
 /// What `info` knows about a file: ordered `(label, value)` pairs, and free text notes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,6 +26,12 @@ impl Info {
 /// Decides what a file is by its content, then by its extension (`ext` lower case, without the dot).
 #[must_use]
 pub fn detect(bytes: &[u8], ext: &str) -> Option<&'static str> {
+    if nes::is_ines(bytes) {
+        return Some("nes");
+    }
+    if matches!(ext, "sfc" | "smc" | "swc" | "fig") {
+        return Some("snes");
+    }
     if md::is_smd(bytes) {
         return Some("md-smd");
     }
@@ -31,6 +39,7 @@ pub fn detect(bytes: &[u8], ext: &str) -> Option<&'static str> {
         return Some("md");
     }
     match ext {
+        "nes" => Some("nes"),
         "pce" | "tg16" => Some("pce"),
         "md" | "gen" | "bin" | "smd" => Some("md"),
         _ => None,
