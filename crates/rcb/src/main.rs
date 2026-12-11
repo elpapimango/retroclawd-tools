@@ -143,17 +143,20 @@ fn main() -> ExitCode {
             Ok(())
         })(),
         Command::Targets => {
-            for (m, emu) in rcb::machines() {
-                println!(
-                    "{:<10} .{:<4} {}",
-                    m.name(),
-                    rcb::default_extension(m),
-                    if emu.is_some() {
-                        "runs in retroclawd"
-                    } else {
-                        "builds; not in the emulator yet"
-                    }
-                );
+            for (heading, machines) in rcb::machines_by_kind() {
+                println!("{heading}:");
+                for (m, emu) in machines {
+                    println!(
+                        "  {:<10} .{:<4} {}",
+                        m.name(),
+                        rcb::default_extension(m),
+                        if emu.is_some() {
+                            "runs in retroclawd"
+                        } else {
+                            "builds; not in the emulator yet"
+                        }
+                    );
+                }
             }
             Ok(())
         }

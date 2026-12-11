@@ -54,7 +54,10 @@ pub fn default_extension(m: Machine) -> &'static str {
 }
 
 /// Every machine the layouts know, with the id the emulator uses for it (`None`: not in the emulator yet).
-pub fn machines() -> Vec<(Machine, Option<&'static str>)> {
+/// A machine and the id retroclawd runs it as, when it does.
+pub type MachineEntry = (Machine, Option<&'static str>);
+
+pub fn machines() -> Vec<MachineEntry> {
     vec![
         (Machine::C64, Some("c64")),
         (Machine::Vic20, Some("vic20")),
@@ -74,6 +77,27 @@ pub fn machines() -> Vec<(Machine, Option<&'static str>)> {
         (Machine::Amiga, Some("amiga-500")),
         (Machine::X68000, None),
     ]
+}
+
+/// Whether a machine is a home computer or a console, for the listing. The Neo Geo is listed as the AES console; an
+/// arcade (MVS) entry waits for a machine of its own (retroclawd TODO.md, 2026-12-11).
+pub fn is_console(machine: Machine) -> bool {
+    matches!(
+        machine,
+        Machine::PcEngine
+            | Machine::PcEngineCd
+            | Machine::Genesis
+            | Machine::NeoGeo
+            | Machine::SegaCd
+            | Machine::Nes
+            | Machine::Snes
+    )
+}
+
+/// `machines()` split into home computers and consoles, each in its order there.
+pub fn machines_by_kind() -> [(&'static str, Vec<MachineEntry>); 2] {
+    let (consoles, homes) = machines().into_iter().partition(|(m, _)| is_console(*m));
+    [("home computers", homes), ("consoles", consoles)]
 }
 
 /// Expands `*` in the last component of `pattern` (relative to `root`).
