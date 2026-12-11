@@ -54,7 +54,10 @@ pub fn default_extension(m: Machine) -> &'static str {
 }
 
 /// Every machine the layouts know, with the id the emulator uses for it (`None`: not in the emulator yet).
-pub fn machines() -> Vec<(Machine, Option<&'static str>)> {
+/// A machine and the id retroclawd runs it as, when it does.
+pub type MachineEntry = (Machine, Option<&'static str>);
+
+pub fn machines() -> Vec<MachineEntry> {
     vec![
         (Machine::C64, Some("c64")),
         (Machine::Vic20, Some("vic20")),
@@ -92,7 +95,7 @@ pub fn is_console(machine: Machine) -> bool {
 }
 
 /// `machines()` split into home computers and consoles, each in its order there.
-pub fn machines_by_kind() -> [(&'static str, Vec<(Machine, Option<&'static str>)>); 2] {
+pub fn machines_by_kind() -> [(&'static str, Vec<MachineEntry>); 2] {
     let (consoles, homes) = machines().into_iter().partition(|(m, _)| is_console(*m));
     [("home computers", homes), ("consoles", consoles)]
 }
