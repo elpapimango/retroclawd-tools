@@ -268,7 +268,9 @@ impl Project {
                 // A bare `--program` jumps to the PRG's load address, which holds the BASIC `SYS` line, not code. The C64,
                 // C128 and VIC-20 have `--run`, which starts the program as BASIC's `RUN` does (the VIC-20's needs a
                 // retroclawd with its `run` option, 2026-12-11).
-                if matches!(self.machine, Machine::C64 | Machine::C128 | Machine::Vic20) && ext == "prg" {
+                if matches!(self.machine, Machine::C64 | Machine::C128 | Machine::Vic20)
+                    && ext == "prg"
+                {
                     v.push("--run".to_string());
                 }
                 v
