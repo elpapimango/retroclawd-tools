@@ -269,6 +269,13 @@ vector table and the header are generated: the vectors from the labels `reset`/`
 `privilege`, `trace`, `line_a`, `line_f`), the rest pointing at `error` or the reset code; the header from `console`, `title`, `serial`, `copyright`, `region`, `devices`, `stack`. The ROM end and the checksum are always
 written (`fix_checksum = false` stops that) and the image is padded to a power of two of at least 128 KB. Not done yet: the Neo Geo cartridge set and the Mega-CD disc.
 
+## Master System and Game Gear (`machine = "sms"` / `"gg"`)
+
+A cartridge without a mapper (`.sms` / `.gg`), Z80 code placed by address from `$0000`; 32 KiB, or 48 KiB when something lies
+behind `$8000`. The `TMR SEGA` header at `$7FF0` is written with its checksum (the export Master System BIOS tests both), so
+those 16 bytes are taken. Without code at `$0000` a `jp entry` is put there. `options.region` is `export` (default) or `japan`
+(`gg`: also `international`); `options.version` is 0-15. The interrupt vectors `$38` and `$66` (pause) are the program's.
+
 ## Neo Geo (`machine = "neogeo"`)
 
 68000 sources at absolute addresses (the image starts at `$000000`; pad with `ds.b`) and `bin` inputs at `at`, output `.zip`: a cartridge set with the names the emulator reads: `NNN-p1.p1` (a program above 1 MB continues in

@@ -1,6 +1,6 @@
 # rcrom
 
-Look inside and fix Mega Drive and PC Engine ROM images.
+Look inside and fix Mega Drive, PC Engine and Master System / Game Gear ROM images.
 
 ```
 rcrom info game.md          # header: titles, serial, region, ranges, SRAM, checksum (ok / differs)
@@ -13,6 +13,12 @@ rcrom strip game.pce out.pce        # remove a 512-byte copier header
 ```
 
 The kind of a file is decided by its content (`SEGA` at `$100`, the `.smd` header bytes `$AA $BB`), then by its extension.
+
+## Master System and Game Gear
+
+`info` shows the `TMR SEGA` header (where it is, product code, version, region) and whether its checksum matches the data;
+`fix` writes the right one. The export Master System BIOS refuses a cartridge whose checksum is wrong; Japanese releases,
+many Brazilian ones and Game Gear cartridges often carry a wrong one and never meet a BIOS that looks.
 
 ## Mega Drive
 

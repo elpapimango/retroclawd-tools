@@ -331,6 +331,68 @@ fn c64_crt(c: &mut Ctx) -> Result<Made, String> {
     })
 }
 
+/// A Master System or Game Gear cartridge without a mapper: 32 KiB, or 48 KiB when something is placed behind the
+/// header. The header at `$7FF0` names 32 KiB, so its checksum (the one the export BIOS tests) covers `$0000-$7FEF`.
+fn sega_cartridge(c: &mut Ctx) -> Result<Made, String> {
+    const HEADER: u16 = 0x7FF0;
+    let mut pieces = c.user.clone();
+    if c.lowest() != Some(0) {
+        let (e, _) = c.need_entry("the cartridge")?;
+        let [low, high] = e.to_le_bytes();
+        pieces.push(Piece {
+            name: "jump to the entry".to_string(),
+            start: 0,
+            bytes: vec![0xC3, low, high],
+        });
+    }
+    let o = &c.layout.options;
+    let region: u8 = match (c.layout.machine, o.region.as_deref()) {
+        (Machine::Sms, None | Some("export")) => 4,
+        (Machine::Sms, Some("japan")) => 3,
+        (Machine::GameGear, None | Some("export")) => 6,
+        (Machine::GameGear, Some("japan")) => 5,
+        (Machine::GameGear, Some("international")) => 7,
+        (_, Some(other)) => {
+            return Err(format!(
+                "region = \"{other}\": japan or export (Game Gear: also international)"
+            ));
+        }
+        _ => 4,
+    };
+    let mut header = b"TMR SEGA".to_vec();
+    header.extend_from_slice(&[0; 7]);
+    header.push(region << 4 | 0xC); // $C: 32 KiB
+    header[14] = o.version.unwrap_or(0) & 0xF;
+    pieces.push(Piece {
+        name: "TMR SEGA header".to_string(),
+        start: HEADER,
+        bytes: header,
+    });
+    let mut pieces = c.checked(pieces)?;
+    if let Some(p) = pieces.iter().find(|p| p.end() > 0xC000) {
+        return Err(format!(
+            "{} ({}) is outside the cartridge ROM ($0000-$BFFF; mappers are not supported)",
+            p.name,
+            p.range()
+        ));
+    }
+    let top = pieces.iter().map(Piece::end).max().unwrap_or(0);
+    let size = if top <= 0x8000 { 0x8000 } else { 0xC000 };
+    let mut bytes = vec![c.fill; size];
+    for p in &pieces {
+        let at = usize::from(p.start);
+        bytes[at..at + p.bytes.len()].copy_from_slice(&p.bytes);
+    }
+    let sum = bytes[..usize::from(HEADER)]
+        .iter()
+        .fold(0u16, |s, &b| s.wrapping_add(u16::from(b)));
+    bytes[0x7FFA..0x7FFC].copy_from_slice(&sum.to_le_bytes());
+    if let Some(p) = pieces.iter_mut().find(|p| p.start == HEADER) {
+        p.bytes[10..12].copy_from_slice(&sum.to_le_bytes());
+    }
+    Ok(Made { bytes, pieces })
+}
+
 fn bin(c: &mut Ctx) -> Result<Made, String> {
     let pieces = c.checked(c.user.clone())?;
     let (start, bytes) = place::image(&pieces, c.layout.gaps, c.fill, &mut c.notes)?;
@@ -591,6 +653,8 @@ fn can_make(machine: Machine) -> &'static str {
         Machine::NeoGeo => ".zip",
         Machine::SegaCd => ".iso",
         Machine::PcEngineCd => ".iso",
+        Machine::Sms => ".sms .bin",
+        Machine::GameGear => ".gg .bin",
         Machine::Generic => ".bin",
     }
 }
@@ -624,6 +688,7 @@ pub fn emit(
     };
     let made = match (layout.machine, ext.as_str()) {
         (_, "bin") => bin(&mut c),
+        (Machine::Sms, "sms") | (Machine::GameGear, "gg") => sega_cartridge(&mut c),
         (Machine::Atari, "xex") => atari_xex(&mut c),
         (Machine::Atari, "car") => atari_car(&mut c),
         (Machine::C64, "prg") => c64_prg(&mut c),

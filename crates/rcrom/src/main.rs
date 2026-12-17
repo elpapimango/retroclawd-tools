@@ -8,10 +8,11 @@ use std::process::ExitCode;
 #[command(
     name = "rcrom",
     version,
-    about = "Look inside and fix Mega Drive and PC Engine ROM images",
+    about = "Look inside and fix Mega Drive, PC Engine and Master System ROM images",
     long_about = "Look inside and fix Mega Drive and PC Engine ROM images.\n\n\
         Mega Drive: the header (titles, serial, region, ranges, SRAM, checksum), the checksum repair and the Super Magic Drive \
-        .smd interleave. PC Engine HuCards: size, banks, copier header, reset vector.\n\n\
+        .smd interleave. PC Engine HuCards: size, banks, copier header, reset vector. Master System and Game Gear: the TMR SEGA header and its \
+        checksum.\n\n\
         The kind of a file is decided by its content, then by its extension. Nothing overwrites an existing file without --force."
 )]
 struct Cli {
@@ -23,7 +24,7 @@ struct Cli {
 enum Command {
     /// Show what is in the ROM.
     Info { file: PathBuf },
-    /// Mega Drive: write the correct checksum into the header (a copy with -o, else in place).
+    /// Mega Drive, Master System: write the correct checksum into the header (a copy with -o, else in place).
     Fix {
         file: PathBuf,
         #[arg(long, short = 'o')]
@@ -72,6 +73,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 "md" => md::info(&bytes, false)?,
                 "nes" => rcrom::nes::info(&bytes)?,
                 "snes" => rcrom::snes::info(&bytes)?,
+                "sms" => rcrom::sms::info(&bytes),
                 _ => pce::info(&bytes),
             };
             let mut text = format!("{}\n", info.kind);
@@ -90,7 +92,20 @@ fn run(cli: Cli) -> Result<(), String> {
             rom_end,
             force,
         } => {
-            let bytes = read(&file)?;
+            let mut bytes = read(&file)?;
+            if rcrom::detect(&bytes, &ext(&file)) == Some("sms") {
+                if rom_end {
+                    return Err("--rom-end is for Mega Drive headers".to_string());
+                }
+                let (old, new) = rcrom::sms::fix(&mut bytes)?;
+                let target = output.as_ref().unwrap_or(&file);
+                write_file(target, &bytes, force || output.is_none())?;
+                rc_common::out(&format!(
+                    "checksum ${old:04X} -> ${new:04X}; wrote {}\n",
+                    target.display()
+                ));
+                return Ok(());
+            }
             let smd = md::is_smd(&bytes);
             let mut rom = if smd {
                 md::deinterleave(&bytes)?

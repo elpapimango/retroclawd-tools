@@ -11,9 +11,11 @@
 //! | `snes4` | 4 | 32 bytes: planes 0 and 1 interleaved per row (16 bytes), then planes 2 and 3 |
 //! | `md4` | 4 | 32 bytes: per row 4 bytes of packed nibbles, the left pixel in the high nibble |
 //! | `pce4` | 4 | 32 bytes as the HuC6270's background tile: planes 0 and 1 per row, then planes 2 and 3 |
+//! | `sms4` | 4 | 32 bytes (Master System, Game Gear): per row the planes 0, 1, 2, 3 |
 //! | `spectrum` | 1+attr | the 6912-byte screen: 6144 bitmap bytes in the Spectrum's interleaved order, 768 attributes |
 //!
-//! Palettes: `snes` words `0BBBBBGGGGGRRRRR` (little endian), `md` words `0000BBB0GGG0RRR0` (big endian).
+//! Palettes: `snes` words `0BBBBBGGGGGRRRRR` (little endian), `md` words `0000BBB0GGG0RRR0` (big endian),
+//! `sms` bytes `00BBGGRR`, `gg` words `0000BBBBGGGGRRRR` (little endian).
 
 use std::fmt;
 
@@ -166,10 +168,10 @@ impl Image {
     pub fn tiles(&self, name: &str) -> Result<Vec<u8>, Error> {
         let (bpp, tile_bytes): (u32, usize) = match name {
             "nes" | "snes2" => (2, 16),
-            "snes4" | "md4" | "pce4" => (4, 32),
+            "snes4" | "md4" | "pce4" | "sms4" => (4, 32),
             _ => {
                 return Err(Error::Format(format!(
-                    "unknown tile format \"{name}\" (nes, snes2, snes4, md4, pce4)"
+                    "unknown tile format \"{name}\" (nes, snes2, snes4, md4, pce4, sms4)"
                 )));
             }
         };
@@ -219,6 +221,11 @@ impl Image {
                             out.push(plane(y, 3));
                         }
                     }
+                    "sms4" => {
+                        for y in 0..8 {
+                            out.extend((0..4).map(|p| plane(y, p)));
+                        }
+                    }
                     _ => {
                         for y in 0..8 {
                             for x in (0..8).step_by(2) {
@@ -232,13 +239,18 @@ impl Image {
         Ok(out)
     }
 
-    /// The palette as `snes` or `md` words.
+    /// The palette as `snes` or `md` words, Master System bytes or Game Gear words.
     pub fn palette_words(&self, name: &str) -> Result<Vec<u8>, Error> {
         let mut out = Vec::new();
         for c in &self.palette {
             match name {
                 "snes" => {
                     let w = (c[0] as u16 >> 3) | (c[1] as u16 >> 3) << 5 | (c[2] as u16 >> 3) << 10;
+                    out.extend_from_slice(&w.to_le_bytes());
+                }
+                "sms" => out.push((c[0] >> 6) | (c[1] >> 6) << 2 | (c[2] >> 6) << 4),
+                "gg" => {
+                    let w = (c[0] as u16 >> 4) | (c[1] as u16 >> 4) << 4 | (c[2] as u16 >> 4) << 8;
                     out.extend_from_slice(&w.to_le_bytes());
                 }
                 "md" => {
@@ -248,7 +260,7 @@ impl Image {
                 }
                 _ => {
                     return Err(Error::Format(format!(
-                        "unknown palette format \"{name}\" (snes, md)"
+                        "unknown palette format \"{name}\" (snes, md, sms, gg)"
                     )));
                 }
             }
@@ -318,5 +330,39 @@ impl Image {
         }
         bitmap.extend(attrs);
         Ok(bitmap)
+    }
+}
+
+#[cfg(test)]
+mod sega_8bit_tests {
+    use super::*;
+
+    #[test]
+    fn a_master_system_tile_has_the_four_planes_of_a_row_together() {
+        let mut pixels = vec![0u8; 64];
+        pixels[0] = 15; // row 0, left
+        pixels[7] = 1; // row 0, right
+        pixels[8] = 2; // row 1, left
+        let image = Image {
+            width: 8,
+            height: 8,
+            pixels,
+            palette: Vec::new(),
+        };
+        let t = image.tiles("sms4").unwrap();
+        assert_eq!(t.len(), 32);
+        assert_eq!(t[..8], [0x81, 0x80, 0x80, 0x80, 0, 0x80, 0, 0]);
+    }
+
+    #[test]
+    fn the_palettes_of_the_master_system_and_the_game_gear() {
+        let image = Image {
+            width: 8,
+            height: 8,
+            pixels: vec![0; 64],
+            palette: vec![[255, 0, 0], [0, 128, 255]],
+        };
+        assert_eq!(image.palette_words("sms").unwrap(), [0x03, 0x38]);
+        assert_eq!(image.palette_words("gg").unwrap(), [0x0F, 0x00, 0x80, 0x0F]);
     }
 }

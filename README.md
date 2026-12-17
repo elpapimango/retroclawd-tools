@@ -18,6 +18,7 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | NEC PC Engine | HuC6280 | `pcengine` | `.pce` HuCard (banked) |
 | NES / Famicom | 6502 | `nes` | `.nes` (iNES / NES 2.0, banked) |
 | Super Nintendo | 65816 (+ SPC700 code) | `snes` | `.sfc` LoROM, HiROM, ExHiROM |
+| Sega Master System, Game Gear | Z80 | `sms`, `gg` | `.sms` / `.gg` cartridge with the `TMR SEGA` header and checksum |
 | Sega Mega Drive | 68000 | `genesis` | `.md` ROM with vectors, header, checksum |
 | SNK Neo Geo | 68000 | `neogeo` | cartridge set `.zip` |
 | Amiga | 68000-68040 | `amiga` | hunk executable, `.adf` disk |
@@ -36,10 +37,10 @@ the plans under `docs/superpowers/plans/`.
 | [`rcar`](docs/rcar.md) | object libraries (`.rca`): create, list, extract, add, delete |
 | [`rcld`](docs/rcld.md) | linker and packager: places sources, objects, libraries and binaries by a TOML layout (or an ld65 `.cfg`), checks overlaps and regions, writes every image above |
 | [`rcdis`](docs/rcdis.md) | disassembler (6502, Z80, HuC6280, 65816, SPC700 and the 68000 family: 68000, 68008, 68010, 68020, 68030, 68040 with the 68881/68882/68040 FPU and the PMMU) whose output assembles back to the same bytes; linear or following flow |
-| [`rcasset`](docs/rcasset.md) | PNG to NES / SNES / Mega Drive / PC Engine tiles, SNES and Mega Drive palettes, the Spectrum screen |
+| [`rcasset`](docs/rcasset.md) | PNG to NES / SNES / Mega Drive / PC Engine / Master System tiles and their palettes, the Spectrum screen |
 | [`rcdisk`](docs/rcdisk.md) | disk images: Commodore `.d64/.d71/.d81`, CPC / +3 `.dsk`, Atari ST `.st/.msa` and hard disks, Atari `.atr` |
 | [`rctape`](docs/rctape.md) | tape images: Spectrum `.tzx/.tap`, C64 `.t64/.tap`, VIC-20, C16/Plus4 |
-| [`rcrom`](docs/rcrom.md) | Mega Drive and PC Engine ROMs: header and checksum info and repair, `.smd` conversion, copier header strip |
+| [`rcrom`](docs/rcrom.md) | Mega Drive, PC Engine and Master System ROMs: header and checksum info and repair, `.smd` conversion, copier header strip |
 | [`rcsnap`](docs/rcsnap.md) | snapshots and cartridges: Spectrum `.z80/.sna/.szx`, ZX81, CPC `.sna/.cpr`, C64 `.crt` |
 | [`rcchd`](docs/rcchd.md) | CHD files like `chdman`: CD, hard disk, DVD, raw; verified against chdman 0.289 |
 
