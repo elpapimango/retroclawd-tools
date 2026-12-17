@@ -9,7 +9,7 @@ use std::process::ExitCode;
     name = "rcasset",
     version,
     about = "Convert pictures to the tile and palette formats of retro machines",
-    long_about = "Reads a PNG (indexed, or with few enough colours) and writes the machine's data: tiles (nes, snes2, snes4, md4, pce4), a palette (snes, md) or a ZX Spectrum screen."
+    long_about = "Reads a PNG (indexed, or with few enough colours) and writes the machine's data: tiles (nes, snes2, snes4, md4, pce4, sms4), a palette (snes, md, sms, gg) or a ZX Spectrum screen."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -28,7 +28,7 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Write the picture's palette as machine words (snes, md).
+    /// Write the picture's palette as machine words (snes, md, sms, gg).
     Palette {
         picture: PathBuf,
         #[arg(long, short = 'f')]

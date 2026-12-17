@@ -1,4 +1,4 @@
-//! Mega Drive, PC Engine, NES and Super Nintendo ROM images: what is in them, and the repairs that are safe to make.
+//! Mega Drive, PC Engine, NES, Super Nintendo, Master System and Game Gear ROM images: what is in them, and the repairs that are safe to make.
 //!
 //! Every layout fact here is marked with where it comes from. `[H]` is the public documentation recalled (the Sega Mega Drive
 //! header at `$100`, the Super Magic Drive `.smd` interleave); nothing here is read from another emulator's source.
@@ -7,6 +7,7 @@
 pub mod md;
 pub mod nes;
 pub mod pce;
+pub mod sms;
 pub mod snes;
 
 /// What `info` knows about a file: ordered `(label, value)` pairs, and free text notes.
@@ -37,6 +38,9 @@ pub fn detect(bytes: &[u8], ext: &str) -> Option<&'static str> {
     }
     if md::has_header(bytes) {
         return Some("md");
+    }
+    if matches!(ext, "sms" | "gg") || sms::header_at(bytes).is_some() {
+        return Some("sms");
     }
     match ext {
         "nes" => Some("nes"),

@@ -49,6 +49,8 @@ pub fn default_extension(m: Machine) -> &'static str {
         Machine::Genesis => "md",
         Machine::NeoGeo => "zip",
         Machine::SegaCd => "iso",
+        Machine::Sms => "sms",
+        Machine::GameGear => "gg",
         Machine::Generic => "bin",
     }
 }
@@ -76,6 +78,8 @@ pub fn machines() -> Vec<MachineEntry> {
         (Machine::Snes, None),
         (Machine::Amiga, Some("amiga-500")),
         (Machine::X68000, None),
+        (Machine::Sms, Some("sega-master-system")),
+        (Machine::GameGear, Some("sega-game-gear")),
     ]
 }
 
@@ -91,6 +95,8 @@ pub fn is_console(machine: Machine) -> bool {
             | Machine::SegaCd
             | Machine::Nes
             | Machine::Snes
+            | Machine::Sms
+            | Machine::GameGear
     )
 }
 

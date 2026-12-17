@@ -133,6 +133,20 @@ pub const ALL: &[Template] = &[
             "        .org $6000         ; the sub CPU's module: header, then the entry table\n        dc.b    \"MAIN-RCB\",0,0,0,0 ; 11 characters and a zero\n        dc.b    0,1,0,0\n        dc.l    0,0,$20,0\nentries: dc.w   init-entries, main-entries, level2-entries, user-entries, 0\ninit:   rts\nmain:   bra.s   main\nlevel2: rts\nuser:   rts\n",
         )],
     },
+    Template {
+        machine: "sms",
+        source_name: "main.asm",
+        source: ".org 0\n        jp start\n.org $38\n        reti                ; the video interrupt\n.org $66\n        retn                ; the pause button\n.org $80\nstart:  di\n        ld sp,STACK\n        ld hl,setup\n        ld b,setup_end-setup\n        ld c,VDP_CTRL\n        otir                ; display off: the screen shows the backdrop\n        ld a,$10            ; colour 16: the backdrop\n        out (VDP_CTRL),a\n        ld a,$C0\n        out (VDP_CTRL),a\n        ld a,RED\n        out (VDP_DATA),a\nforever: jr forever\nsetup:  .byte $04,$80, $80,$81, $00,$87\nsetup_end:\n",
+        layout: "machine = \"sms\"\n",
+        extra_sources: &[],
+    },
+    Template {
+        machine: "gg",
+        source_name: "main.asm",
+        source: ".org 0\n        jp start\n.org $38\n        reti                ; the video interrupt\n.org $66\n        retn                ; the pause button\n.org $80\nstart:  di\n        ld sp,STACK\n        ld hl,setup\n        ld b,setup_end-setup\n        ld c,VDP_CTRL\n        otir                ; display off: the screen shows the backdrop\n        ld a,$20            ; colour 16: the backdrop (two bytes a colour)\n        out (VDP_CTRL),a\n        ld a,$C0\n        out (VDP_CTRL),a\n        ld a,RED & $FF\n        out (VDP_DATA),a\n        ld a,RED >> 8\n        out (VDP_DATA),a\nforever: jr forever\nsetup:  .byte $04,$80, $80,$81, $00,$87\nsetup_end:\n",
+        layout: "machine = \"gg\"\n",
+        extra_sources: &[],
+    },
 ];
 
 pub fn find(machine: &str) -> Option<&'static Template> {

@@ -68,6 +68,11 @@ pub enum Machine {
     /// The PC Engine CD-ROM: HuC6280 code loaded by the System Card's IPL, written as a data track `.iso`.
     #[serde(rename = "pcengine-cd")]
     PcEngineCd,
+    /// The Sega Master System: Z80 code from `$0000`, written as a cartridge `.sms` with its `TMR SEGA` header.
+    Sms,
+    /// The Sega Game Gear: as the Master System, written as a `.gg`.
+    #[serde(rename = "gg")]
+    GameGear,
     /// No machine: raw images only, and the CPU has to be named.
     Generic,
 }
@@ -92,6 +97,8 @@ impl Machine {
             Machine::NeoGeo => "neogeo",
             Machine::SegaCd => "segacd",
             Machine::PcEngineCd => "pcengine-cd",
+            Machine::Sms => "sms",
+            Machine::GameGear => "gg",
             Machine::Generic => "generic",
         }
     }

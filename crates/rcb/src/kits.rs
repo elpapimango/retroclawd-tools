@@ -88,6 +88,16 @@ pub const ALL: &[Kit] = &[
         about: "Human68k DOS calls, IOCS calls, video and I/O addresses",
         text: include_str!("../kits/x68000.inc"),
     },
+    Kit {
+        machine: "sms",
+        about: "VDP, PSG and pad ports, memory, colours",
+        text: include_str!("../kits/sms.inc"),
+    },
+    Kit {
+        machine: "gg",
+        about: "VDP, PSG, pad and Start ports, memory, colours",
+        text: include_str!("../kits/gg.inc"),
+    },
 ];
 
 pub fn find(machine: &str) -> Option<&'static Kit> {
