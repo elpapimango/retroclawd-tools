@@ -40,6 +40,7 @@ z80-snapshot = { package = "rc-z80-snapshot", version = "0.1" }
 zx-tape = { package = "rc-zx-tape", version = "0.1" }
 zx81-snapshot = { package = "rc-zx81-snapshot", version = "0.1" }
 serde = { version = "1", features = ["derive"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 toml = "0.8"
 clap = { version = "4", features = ["derive"] }
 

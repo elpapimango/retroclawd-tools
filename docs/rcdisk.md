@@ -29,6 +29,7 @@ else overwrites an existing file without `--force`. Names may be patterns: `*` (
 | `.x64` | yes | yes | a `.d64` behind a 64-byte header; `convert` to and from `.d64` changes only the container |
 | `.d71`, `.d81` | yes | yes | 1571, 1581 |
 | `.adf` (880 KB, OFS and FFS) | yes | yes | Amiga: `list` (recursive), `extract`, `add` (creates directories for `s/startup-sequence`; refuses an existing name). `rm` and `rename` are refused: the format crate has no delete or rename. `create` takes `adf`, `adf-ofs`, `adf-boot` |
+| `.adz` (an `.adf` packed with gzip) | yes | yes | Opened like an `.adf` and written back packed; `create` takes `adz`. `rcdisk convert game.adf game.adz` (and back) packs and unpacks the bytes as they are, so a game disk with its own boot block works too; the packing is deterministic. A packed file must unpack to 880 KB or 1760 KB |
 | `.msa` | yes | yes | Atari ST Magic Shadow Archiver: a `.st` with run-length packed tracks; opened as the `.st` inside and written back packed. `convert` goes to and from `.st` |
 | `.g64` | yes | no | the standard sectors are decoded; `convert --to d64` keeps those (copy protection is lost, and said so) |
 | `.dsk` / `.edsk` | yes | yes | CPCEMU standard and extended; CP/M with AMSDOS (CPC) or +3DOS (Spectrum +3) |

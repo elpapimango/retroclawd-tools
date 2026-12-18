@@ -6,12 +6,15 @@
 //! hash chain and free its blocks, and nothing has checked that against a real disk), so `rm` and `rename` say so.
 //! A disk that is not DOS (a game with its own boot block, `NDOS`) is refused with that reason.
 
+use crate::adz;
 use crate::cpm::glob;
 use crate::{AddOptions, Check, Disk, Exported, Extracted, FileRow, ReadOptions};
 use amiga::adf::{Adf, Entry, Format, Fs, STANDARD_BOOT_CODE};
 
 pub struct AdfDisk {
     adf: Adf,
+    /// Read from, and written back as, an `.adz` (gzip).
+    packed: bool,
 }
 
 /// Every file and directory of the disk, as `(path, entry)`, directories first within their parent's order.
@@ -55,24 +58,25 @@ impl AdfDisk {
 
 impl Disk for AdfDisk {
     fn format(&self) -> String {
-        "adf".to_string()
+        if self.packed { "adz" } else { "adf" }.to_string()
     }
 
     fn description(&self) -> String {
         format!(
-            "Amiga {} disk, {} blocks",
+            "Amiga {} disk{}, {} blocks",
             if self.adf.fs() == Fs::Ffs {
                 "FFS"
             } else {
                 "OFS"
             },
+            if self.packed { " (gzip, .adz)" } else { "" },
             self.adf.total_blocks()
         )
     }
 
     fn info(&self) -> Vec<(String, String)> {
         vec![
-            ("format".into(), "adf".into()),
+            ("format".into(), self.format()),
             ("name".into(), self.adf.name()),
             (
                 "file system".into(),
@@ -202,7 +206,13 @@ impl Disk for AdfDisk {
     }
 
     fn to_bytes(&self) -> Vec<u8> {
-        self.adf.to_bytes()
+        let adf = self.adf.to_bytes();
+        if self.packed {
+            // a disk this layer parsed is a whole disk, so packing it cannot fail
+            adz::pack(&adf).expect("a parsed disk has the size of a disk")
+        } else {
+            adf
+        }
     }
 
     fn label(&self) -> (String, String) {
@@ -229,21 +239,25 @@ impl Disk for AdfDisk {
     }
 }
 
+/// An `.adf`, or an `.adz` (found by the gzip signature; it is written back packed).
 pub fn open(bytes: &[u8]) -> Result<Box<dyn Disk>, String> {
+    let packed = adz::is_gzip(bytes);
+    let raw = adz::unpack_if_packed(bytes)?;
     Ok(Box::new(AdfDisk {
-        adf: Adf::parse(bytes).map_err(|e| e.to_string())?,
+        adf: Adf::parse(&raw).map_err(|e| e.to_string())?,
+        packed,
     }))
 }
 
 /// A blank disk: `adf` (FFS), `adf-ofs`, `adf-boot` (FFS with the standard boot code, so a startup sequence runs).
 pub fn create(format: &str, name: Option<&str>) -> Result<Box<dyn Disk>, String> {
     let (fs, boot) = match format {
-        "adf" => (Fs::Ffs, false),
+        "adf" | "adz" => (Fs::Ffs, false),
         "adf-ofs" => (Fs::Ofs, false),
         "adf-boot" => (Fs::Ffs, true),
         other => {
             return Err(format!(
-                "unknown Amiga format \"{other}\" (adf, adf-ofs, adf-boot)"
+                "unknown Amiga format \"{other}\" (adf, adf-ofs, adf-boot, adz)"
             ));
         }
     };
@@ -254,5 +268,8 @@ pub fn create(format: &str, name: Option<&str>) -> Result<Box<dyn Disk>, String>
         ..Format::default()
     })
     .map_err(|e| e.to_string())?;
-    Ok(Box::new(AdfDisk { adf }))
+    Ok(Box::new(AdfDisk {
+        adf,
+        packed: format == "adz",
+    }))
 }

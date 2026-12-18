@@ -251,6 +251,27 @@ fn open_image(path: &Path) -> Result<Box<dyn Disk>, String> {
     rcdisk::open(&path.to_string_lossy(), &bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// `.adf` to `.adz` or back, byte for byte: `None` when the input is not an Amiga disk or the format is not the other kind.
+fn pack_or_unpack(input: &Path, format: &str) -> Result<Option<Vec<u8>>, String> {
+    let from = input
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let bytes = match (from.as_deref(), format) {
+        (Some("adf"), "adz") | (Some("adz"), "adf") => read_image(input)?,
+        _ => return Ok(None),
+    };
+    let disk =
+        rcdisk::adz::unpack_if_packed(&bytes).map_err(|e| format!("{}: {e}", input.display()))?;
+    if format == "adz" {
+        rcdisk::adz::pack(&disk)
+            .map_err(|e| format!("{}: {e}", input.display()))
+            .map(Some)
+    } else {
+        Ok(Some(disk))
+    }
+}
+
 fn read_image(path: &Path) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
@@ -265,14 +286,17 @@ fn format_for(path: &Path, given: &Option<String>) -> Result<String, String> {
         .map(str::to_ascii_lowercase)
     {
         Some(e)
-            if ["d64", "x64", "d71", "d81", "g64", "atr", "msa", "adf"].contains(&e.as_str()) =>
+            if [
+                "d64", "x64", "d71", "d81", "g64", "atr", "msa", "adf", "adz",
+            ]
+            .contains(&e.as_str()) =>
         {
             Ok(e)
         }
         Some(e) if e == "dsk" || e == "edsk" => Ok("dsk".to_string()),
         Some(e) if e == "st" => Ok("st".to_string()),
         _ => Err(format!(
-            "cannot tell the format from \"{}\"; name it .d64/.x64/.d71/.d81/.dsk/.st/.msa/.adf/.atr or give --format (see `rcdisk formats`)",
+            "cannot tell the format from \"{}\"; name it .d64/.x64/.d71/.d81/.dsk/.st/.msa/.adf/.adz/.atr or give --format (see `rcdisk formats`)",
             path.display()
         )),
     }
@@ -502,7 +526,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     .pretty(),
                 );
             } else {
-                let plain = matches!(disk.format().as_str(), "dsk" | "msa" | "adf")
+                let plain = matches!(disk.format().as_str(), "dsk" | "msa" | "adf" | "adz")
                     || disk.format().starts_with("st");
                 if plain {
                     // CP/M: name, size, type and what the header says.
@@ -515,7 +539,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         };
                         rc_common::out(&format!("{:<14}{size:>8}  {}{flags}\n", f.name, f.kind));
                     }
-                    let unit = if disk.format() == "adf" {
+                    let unit = if disk.format() == "adf" || disk.format() == "adz" {
                         "blocks"
                     } else {
                         "KB"
@@ -828,8 +852,19 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             to,
             force,
         } => {
-            let source = open_image(&input)?;
             let format = format_for(&output, &to)?;
+            if let Some(packed) = pack_or_unpack(&input, &format)? {
+                // an Amiga disk packs and unpacks as the bytes it is, whatever is on it (a game disk has no DOS file system)
+                write_file(&output, &packed, force)?;
+                rc_common::err(&format!(
+                    "rcdisk: {} -> {} ({format}, {} bytes)",
+                    input.display(),
+                    output.display(),
+                    packed.len()
+                ));
+                return Ok(ExitCode::SUCCESS);
+            }
+            let source = open_image(&input)?;
             let (disk, notes) = rcdisk::convert(source.as_ref(), &format)?;
             write_file(&output, &disk.to_bytes(), force)?;
             for n in &notes {
