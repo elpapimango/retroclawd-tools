@@ -6,6 +6,7 @@
 //! provisional: more systems (CP/M `.dsk` next) will show what it is missing.
 
 pub mod adf;
+pub mod adz;
 pub mod atari;
 pub mod backup;
 pub mod cbm;
@@ -133,6 +134,7 @@ pub const FORMATS: &[(&str, &str)] = &[
     ("adf", "Amiga, 880 KB, FFS"),
     ("adf-ofs", "Amiga, 880 KB, OFS"),
     ("adf-boot", "Amiga, 880 KB, FFS with the standard boot code"),
+    ("adz", "Amiga .adf packed with gzip, FFS"),
 ];
 
 /// Which format a file is, from its name and, failing that, its size and magic.
@@ -153,10 +155,14 @@ pub fn sniff(name: &str, bytes: &[u8]) -> Result<&'static str, String> {
         Some("st") => return Ok("st"),
         Some("msa") => return Ok("msa"),
         Some("adf") => return Ok("adf"),
+        Some("adz") => return Ok("adz"),
         _ => {}
     }
     if msa::is_msa(bytes) {
         return Ok("msa");
+    }
+    if adz::is_gzip(bytes) {
+        return Ok("adz");
     }
     if bytes.starts_with(b"DOS") && matches!(bytes.len(), 901_120 | 1_802_240) {
         return Ok("adf");
@@ -178,7 +184,7 @@ pub fn sniff(name: &str, bytes: &[u8]) -> Result<&'static str, String> {
         349696 | 351062 => Ok("d71"),
         819200 | 822400 => Ok("d81"),
         n => Err(format!(
-            "cannot tell what kind of disk image {name} is ({n} bytes); name it .d64, .d71, .d81, .x64, .g64, .dsk, .st, .msa, .adf or .atr"
+            "cannot tell what kind of disk image {name} is ({n} bytes); name it .d64, .d71, .d81, .x64, .g64, .dsk, .st, .msa, .adf, .adz or .atr"
         )),
     }
 }
@@ -192,7 +198,7 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Box<dyn Disk>, String> {
         "dsk" => cpm::open(bytes),
         "st" => st::open(bytes),
         "msa" => msa::open(bytes),
-        "adf" => adf::open(bytes),
+        "adf" | "adz" => adf::open(bytes),
         format => cbm::open(format, bytes),
     }
 }
@@ -203,7 +209,7 @@ pub fn create(format: &str, name: Option<&str>, id: Option<&str>) -> Result<Box<
         cpm::create(format)
     } else if format.starts_with("st") {
         st::create(format)
-    } else if format.starts_with("adf") {
+    } else if format.starts_with("adf") || format == "adz" {
         adf::create(format, name)
     } else if format == "msa" {
         Err("an .msa is made by converting a .st: rcdisk convert disk.st disk.msa".to_string())
@@ -226,8 +232,30 @@ pub fn convert(source: &dyn Disk, format: &str) -> Result<(Box<dyn Disk>, Vec<St
         // the same disk without the packing
         return Ok((st::open(&msa::decode(&source.to_bytes())?)?, Vec::new()));
     }
-    let foreign =
-        |f: &str| f.starts_with("dsk") || f.starts_with("adf") || f.starts_with("st") || f == "msa";
+    let amiga_source = source.format().starts_with("adf") || source.format() == "adz";
+    if format == "adz" {
+        // an Amiga disk packs as it is; any other disk is made an .adf first
+        let (adf, notes) = if amiga_source {
+            (
+                adf::open(&adz::unpack_if_packed(&source.to_bytes())?)?,
+                Vec::new(),
+            )
+        } else {
+            convert(source, "adf")?
+        };
+        return Ok((adf::open(&adz::pack(&adf.to_bytes())?)?, notes));
+    }
+    if format == "adf" && source.format() == "adz" {
+        // the same disk without the packing
+        return Ok((adf::open(&adz::unpack(&source.to_bytes())?)?, Vec::new()));
+    }
+    let foreign = |f: &str| {
+        f.starts_with("dsk")
+            || f.starts_with("adf")
+            || f == "adz"
+            || f.starts_with("st")
+            || f == "msa"
+    };
     let cbm_to_cbm = !foreign(format) && !foreign(&source.format());
     if cbm_to_cbm {
         return cbm::convert(source, format);

@@ -23,6 +23,7 @@ d81.workspace = true
 g64.workspace = true
 dsk.workspace = true
 amiga.workspace = true
+flate2.workspace = true
 clap.workspace = true
 
 [dev-dependencies]
