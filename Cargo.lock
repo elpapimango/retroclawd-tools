@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "rcrom"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-common",
