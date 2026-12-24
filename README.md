@@ -42,7 +42,7 @@ the plans under `docs/superpowers/plans/`.
 | [`rcld`](docs/rcld.md) | linker and packager: places sources, objects, libraries and binaries by a TOML layout (or an ld65 `.cfg`), checks overlaps and regions, writes every image above |
 | [`rcdis`](docs/rcdis.md) | disassembler (6502, Z80, HuC6280, 65816, SPC700 and the 68000 family: 68000, 68008, 68010, 68020, 68030, 68040 with the 68881/68882/68040 FPU and the PMMU) whose output assembles back to the same bytes; linear or following flow |
 | [`rcasset`](docs/rcasset.md) | PNG to NES / SNES / Mega Drive / PC Engine / Master System tiles and their palettes, the Spectrum screen |
-| [`rcdisk`](docs/rcdisk.md) | disk images: Commodore `.d64/.d71/.d81`, CPC / +3 `.dsk`, Atari ST `.st/.msa` and hard disks, Atari `.atr` |
+| [`rcdisk`](docs/rcdisk.md) | disk images: Commodore `.d64/.d71/.d81`, CPC / +3 `.dsk`, Atari ST `.st/.msa` and hard disks, X68000 `.xdf/.dim`, Atari `.atr` |
 | [`rctape`](docs/rctape.md) | tape images: Spectrum `.tzx/.tap`, C64 `.t64/.tap`, VIC-20, C16/Plus4 |
 | [`rcrom`](docs/rcrom.md) | Mega Drive, PC Engine, Master System, NES and SNES ROMs: header info, checksum repair (Sega), `.smd` conversion, copier header strip |
 | [`rcsnap`](docs/rcsnap.md) | snapshots and cartridges: Spectrum `.z80/.sna/.szx`, ZX81, CPC `.sna/.cpr`, C64 `.crt` |

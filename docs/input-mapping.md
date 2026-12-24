@@ -18,6 +18,7 @@ machine, and `cargo test -p retroclawd machine_tests` there fails when a machine
 | Atari ST, Mega ST | pads 1-2 | Help, Undo, numeric `(` `)` | |
 | Atari STE | pads 1-2, on the joystick and the enhanced port | the same | |
 | Amiga 500, 500+, 1200 | pads 1-2, two buttons | Help, numeric `(` `)`, the European key, both Amiga keys | |
+| X68000, X68030 | pads 1-2, two buttons | with Ctrl: F1-F5 are XF1-XF5, F6-F8 Kana, Romaji and Code Input, Home Help, End Break, Insert Copy, Delete Register, Backspace Symbol, Page Up and Page Down Hiragana and Full Width, numeric Enter and `.` its `=` and `,`, Num Lock the front INTERRUPT switch; Shift+End `_`; both Alts are Opt.1 and Opt.2 | |
 | PC Engine, PC Engine CD | pads 1-2 | none | |
 | Mega Drive, Mega-CD | pads 1-4, six buttons | none | |
 | Master System, Game Gear, SG-1000 | pads 1-2 | none | |

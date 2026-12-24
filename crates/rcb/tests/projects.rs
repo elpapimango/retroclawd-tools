@@ -191,7 +191,13 @@ fn run_arguments_come_from_the_table_or_the_machine() {
     }
     let p = Project::parse(&d, "machine = \"x68000\"\n[project]\nname = \"x\"\n").unwrap();
     let error = p.run_args(false).unwrap_err();
-    assert!(error.contains("no x68000 machine yet"), "{error}");
+    assert!(error.contains("loaded by Human68k"), "{error}");
+    let p = Project::parse(
+        &d,
+        "machine = \"x68000\"\n[project]\nname = \"x\"\noutput = \"build/x.xdf\"\n",
+    )
+    .unwrap();
+    assert_eq!(p.run_args(false).unwrap()[..2], ["sharp-x68000", "--disk"]);
     let p = Project::parse(
         &d,
         "machine = \"snes\"\n[project]\nname = \"x\"\n[run]\nargs = [\"snes\", \"{output}\"]\n",
