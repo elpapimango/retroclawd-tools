@@ -196,3 +196,74 @@ fn a_zx81_p_and_p81_list_validate_and_extract() {
     let broken = t.write("broken.p", &broken);
     assert!(!rctape(&["validate", &broken]).status.success());
 }
+
+#[test]
+fn add_puts_a_program_on_a_cdt_as_cpc_records() {
+    let t = Temp::new("cdt-add");
+    let file = t.write("game code.bin", &[0x5A; 5000]);
+    let cdt = t.path("new.cdt");
+    ok(&["add", &cdt, &file, "--load", "0x4000", "--entry", "0x4003"]);
+    let list = ok(&["list", &cdt]);
+    assert!(
+        list.contains(
+            "CPC header \"GAME CODE\": binary, block 1, 2048 bytes at $4000, first block: 5000 bytes in all, entry $4003"
+        ),
+        "{list}"
+    );
+    assert!(list.contains("block 2, 2048 bytes at $4800"), "{list}");
+    assert!(
+        list.contains("block 3 (last), 904 bytes at $5000"),
+        "{list}"
+    );
+    assert!(list.contains("8 chunk(s)"), "{list}");
+    ok(&["validate", &cdt]);
+
+    // a second file goes behind the first
+    let basic = t.write("prog.bas", &[0, 0]);
+    ok(&["add", &cdt, &basic, "--type", "basic"]);
+    let list = ok(&["list", &cdt]);
+    assert!(
+        list.contains("CPC header \"PROG\": BASIC, block 1 (last), 2 bytes at $0170"),
+        "{list}"
+    );
+    assert_eq!(list.lines().count(), 8, "{list}");
+}
+
+#[test]
+fn an_amsdos_header_gives_the_cdt_its_addresses_and_is_left_off() {
+    use dsk::cpm::header::{AMSDOS_BINARY, Amsdos, amsdos};
+    let t = Temp::new("cdt-amsdos");
+    let mut bytes = amsdos(&Amsdos {
+        user: 0,
+        name: *b"DEMO    BIN",
+        kind: AMSDOS_BINARY,
+        load: 0x8000,
+        entry: 0x8010,
+        length: 300,
+    })
+    .to_vec();
+    bytes.extend([1; 384]); // whole CP/M records: longer than the 300 bytes the header names
+    let file = t.write("demo.bin", &bytes);
+    let cdt = t.path("demo.cdt");
+    ok(&["add", &cdt, &file]);
+    assert!(
+        ok(&["list", &cdt])
+            .contains("300 bytes at $8000, first block: 300 bytes in all, entry $8010")
+    );
+}
+
+#[test]
+fn options_of_the_other_machine_are_refused() {
+    let t = Temp::new("cdt-options");
+    let file = t.write("a.bin", &[1, 2, 3]);
+    let (cdt, tzx) = (t.path("a.cdt"), t.path("a.tzx"));
+    for args in [
+        vec!["add", &cdt, &file, "--line", "10"],
+        vec!["add", &cdt, &file, "--type", "data"],
+        vec!["add", &cdt, &file, "--load", "0xFFFF"],
+        vec!["add", &tzx, &file, "--entry", "0x8000"],
+    ] {
+        assert!(!rctape(&args).status.success(), "{args:?}");
+    }
+    assert!(!PathBuf::from(&cdt).exists() && !PathBuf::from(&tzx).exists());
+}

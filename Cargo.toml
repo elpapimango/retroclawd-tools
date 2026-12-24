@@ -37,7 +37,7 @@ sna-snapshot = { package = "rc-sna-snapshot", version = "0.1" }
 szx-snapshot = { package = "rc-szx-snapshot", version = "0.1" }
 z80 = { package = "rc-z80", version = "0.1" }
 z80-snapshot = { package = "rc-z80-snapshot", version = "0.1" }
-zx-tape = { package = "rc-zx-tape", version = "0.1" }
+zx-tape = { package = "rc-zx-tape", version = "0.2" }
 zx81-snapshot = { package = "rc-zx81-snapshot", version = "0.1" }
 serde = { version = "1", features = ["derive"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

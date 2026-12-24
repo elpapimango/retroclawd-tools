@@ -149,3 +149,53 @@ fn the_rom_loads_a_block_from_a_tap_converted_from_a_tzx() {
     run(path.to_str().unwrap(), "tap", &data, true);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// The CPC 464's own firmware loads a tape made by `rctape add` and starts it: three blocks, with an entry address that
+/// is not the load address. Needs the debug program (`rcdd`) in RETROCLAWD_BIN, for `--dump-memory`.
+#[test]
+fn the_cpc_firmware_runs_a_program_from_a_cdt() {
+    let (Some(bin), Some(roms)) = (
+        std::env::var_os("RETROCLAWD_BIN").map(PathBuf::from),
+        std::env::var_os("RC_ROMS").map(PathBuf::from),
+    ) else {
+        eprintln!("skipping: RETROCLAWD_BIN / RC_ROMS not set");
+        return;
+    };
+    let dir = std::env::temp_dir().join(format!("rctape-emu-cdt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut data = bytes(5000, 3);
+    // $4003: LD A,(last byte): LD ($A001),A: LD A,$2A: LD ($A000),A: JR $
+    data[3..16].copy_from_slice(&[
+        0x3A, 0x87, 0x53, 0x32, 0x01, 0xA0, 0x3E, 0x2A, 0x32, 0x00, 0xA0, 0x18, 0xFE,
+    ]);
+    let file = rctape::cpc::File {
+        name: "CODE",
+        kind: 2,
+        load: 0x4000,
+        entry: 0x4003,
+        data: &data,
+    };
+    let mut tape = rctape::Tape::new();
+    tape.blocks = rctape::cpc::records(&file, 1000).unwrap();
+    let path = dir.join("code.cdt");
+    std::fs::write(&path, tape.to_bytes()).unwrap();
+    let out = Command::new(bin)
+        .args(["cpc464", "--headless", "--frames", "7000", "--rom"])
+        .arg(roms.join("amstrad/roms/cpc/cpc464.rom"))
+        .arg("--tape")
+        .arg(&path)
+        .args(["--type", "RUN\"\\n", "--type-after", "200"])
+        .args(["--type-delay", "100"])
+        .args(["--at", "700:key_down=Space", "--at", "710:key_up=Space"])
+        .args(["--dump-memory", "0xA000:2"])
+        .output()
+        .expect("runs retroclawd");
+    let text = String::from_utf8_lossy(&out.stdout);
+    let expect = format!("0xA000: 2A {:02X}", data[4999]);
+    assert!(
+        text.contains(&expect),
+        "no {expect:?}: the firmware did not load or start it:\n{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

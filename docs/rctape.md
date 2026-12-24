@@ -12,7 +12,7 @@ rctape merge     TAPE TAPE... -o OUT [--lossy] [--force]
 rctape split     TAPE [-d DIR] [--to tap|tzx] [--lossy] [--force]
 rctape cleanup   TAPE [--strip-info] [--fix-checksums] [--pause MS] [--merge-pauses] [--drop-empty] [--all]
                       [-o OUT] [--force]
-rctape add       TAPE FILES... [--type code|basic|data] [--name N] [--load A] [--line N] [--pause MS]
+rctape add       TAPE FILES... [--type code|basic|data] [--name N] [--load A] [--entry A] [--line N] [--pause MS]
                       [-o OUT] [--force]
 rctape convert   INPUT OUTPUT [--lossy] [--force]
 rctape from-prg  INPUT.prg OUTPUT.tap [--region pal|ntsc] [--name NAME] [--force]
@@ -28,7 +28,7 @@ else overwrites an existing file without `--force`. Block numbers start at 1, as
 |---|---|
 | ZX Spectrum `.tzx` | block by block: every block of revision 1.20 is kept as it is, so a file written back is byte-for-byte what was read |
 | ZX Spectrum `.tap` | read as standard-speed blocks (pause 1000 ms); written back when the tape holds nothing else |
-| Amstrad CPC `.cdt` | a `.tzx` whose data blocks are CPC header and data records: `list` shows them as the firmware wrote them (name, file type, load address, length, entry). CRCs are not checked. Written back byte for byte |
+| Amstrad CPC `.cdt` | a `.tzx` whose data blocks are CPC header and data records: `list` shows them as the firmware wrote them (name, file type, load address, length, entry). CRCs are not checked. Written back byte for byte. `add` puts files on it (see below) |
 | Atari 8-bit `.cas` | `FUJI` / `baud` / `data` chunks: `list` shows the records (boot, data, EOF), `validate` checks each SIO checksum, `extract` writes the record payloads as `<name>.boot` |
 | ZX81 `.p`, `.81`, `.p81` | one program: `list` / `info` show the system variables and BASIC lines, `validate` checks that E_LINE matches the data, `extract` writes `<name>.p`. No pulse-level tape image |
 | Commodore `.t64` | `list`, `info`, `extract` (each program becomes a `.prg` with its load address) |
@@ -117,6 +117,7 @@ whose XOR checksum is wrong is flagged `BAD CHECKSUM`.
 * `add` appends host files as a header and a data block (`--type code`, the default, with `--load`, or `--type
   basic` with `--line` for the autostart line, the file being a tokenised program; `--type data` writes one block
   with no header). The tape is created if it does not exist. A file is one block, 65533 bytes at most.
+  On a `.cdt` the same command writes Amstrad CPC files, below.
 * `validate` checks the checksums and that every header is followed by a data block of the length it announces.
 * `convert` goes between `.tap` and `.tzx` by the output's extension. A `.tap` can hold standard-speed blocks only:
   anything else is an error naming the block, and with `--lossy` the blocks that carry no data (pauses, text,
@@ -144,3 +145,17 @@ No C16/Plus4 reference emulator, real tape or firmware-backed load was run.
   followed by `split`, and no `.wav`, `.csw`, `.pzx` or `.voc` input or output.
 * A decoder for Commodore `.tap` (KERNAL file headers and data, turbo loaders), and `.t64` writing.
 * BASIC tokenizing for `add --type basic` (the file must already be tokenised).
+
+### Files on a CPC tape
+
+`rctape add TAPE.cdt FILE` writes what the CPC firmware's `SAVE` writes: a header record and a data record for every 2048
+bytes, at the normal speed (`SPEED WRITE 0`). The name is the file name in upper case, 16 characters at most.
+
+* `--type code` (the default) is a binary: `--load` is its address (default 32768), `--entry` where `RUN"` starts it (default:
+  the load address). `--type basic` is a tokenised program; it loads at `$0170`.
+* A file with an AMSDOS header (`rcdisk extract --keep-header`, most `.bin` files from a disk) brings its own type and
+  addresses. The header is not put on the tape. `--load` and `--entry` replace what it says.
+* `--type data` and `--line` are refused: a CPC tape has no block without a header and no start line.
+
+Checked on 2026-12-24 with the original CPC 464 and CPC 6128 ROMs in the emulator: the records are those `SAVE` wrote there, byte for
+byte, and both machines load and run a program of three blocks (`tests/emulator.rs`). Not tried on a real CPC.

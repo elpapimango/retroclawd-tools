@@ -54,6 +54,11 @@ pub const ALL: &[Kit] = &[
         text: include_str!("../kits/pcengine.inc"),
     },
     Kit {
+        machine: "pcengine-cd",
+        about: "the PC Engine's: VCE, VDC register numbers, PSG, timer, joypad",
+        text: include_str!("../kits/pcengine.inc"),
+    },
+    Kit {
         machine: "nes",
         about: "PPU, APU, joypads, button bits",
         text: include_str!("../kits/nes.inc"),

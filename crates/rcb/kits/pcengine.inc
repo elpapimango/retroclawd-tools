@@ -3,7 +3,8 @@
 ; (the VDC registers below); do not write them with sta $0000: an address below $0100 is zero page ($2000).
 VCE_CTRL    = $0400
 VCE_INDEX   = $0402          ; colour index 0-511 (low, high)
-VCE_DATA    = $0404          ; low byte GGRRRBBB, high byte bit 0 = G's low bit
+VCE_DATA    = $0404          ; low byte GGRRRBBB, high byte bit 0 = G's high bit
+RED         = $38            ; the low byte; the high byte is 0
 PSG_CHANNEL = $0800          ; 0-5
 PSG_BALANCE = $0801
 PSG_FREQ_LO = $0802

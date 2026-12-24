@@ -24,8 +24,8 @@ fn every_cell_has_a_status_and_a_file_that_exists() {
     for line in matrix.lines().filter(|l| l.starts_with("| **")) {
         rows += 1;
         let cells: Vec<&str> = line.trim_matches('|').split(" | ").collect();
-        assert_eq!(cells.len(), 10, "ten columns: {line}");
-        for cell in &cells[2..] {
+        assert_eq!(cells.len(), 11, "eleven columns: {line}");
+        for cell in &cells[1..] {
             let cell = cell.trim();
             let status_ok = ["supported ", "missing ", "not started ", "not applicable "]
                 .iter()
@@ -45,11 +45,8 @@ fn every_cell_has_a_status_and_a_file_that_exists() {
                 );
             }
         }
-        // the rcasm / rcdis column has the same shape
-        assert!(cells[1].trim().starts_with("supported "), "{}", cells[0]);
-        for f in cited(cells[1]) {
-            assert!(root().join(&f).exists(), "{f} does not exist");
-        }
+        // every machine's CPU is assembled and disassembled
+        assert!(cells[2].trim().starts_with("supported "), "{}", cells[0]);
     }
     assert!(rows >= 17, "only {rows} machine rows");
 }

@@ -11,11 +11,15 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Machine | CPU | `rcb new --machine` | Image |
 |---|---|---|---|
 | Commodore 64 | 6502 | `c64` | `.prg` (with a `SYS` line), `.d64`, `.d81`, `.crt` |
+| Commodore 128 | 6502 | `c128` | `.prg` (with a `SYS` line) |
+| Commodore VIC-20 | 6502 | `vic20` | `.prg` (with a `SYS` line) |
+| Sinclair ZX81 | Z80 | `zx81` | `.p` |
 | ZX Spectrum | Z80 | `spectrum` | `.tap`, `.tzx` (with a BASIC loader), `.sna`, `.z80`, `.szx` |
 | Amstrad CPC | Z80 | `cpc` | `.dsk` |
 | Atari 8-bit | 6502 | `atari` | `.xex`, `.car` |
 | Atari ST | 68000 | `atari-st` | `.prg` |
 | NEC PC Engine | HuC6280 | `pcengine` | `.pce` HuCard (banked) |
+| NEC PC Engine CD-ROM² | HuC6280 | `pcengine-cd` | `.iso` data track (needs a System Card ROM of yours) |
 | NES / Famicom | 6502 | `nes` | `.nes` (iNES / NES 2.0, banked) |
 | Super Nintendo | 65816 (+ SPC700 code) | `snes` | `.sfc` LoROM, HiROM, ExHiROM |
 | Sega Master System, Game Gear | Z80 | `sms`, `gg` | `.sms` / `.gg` cartridge with the `TMR SEGA` header and checksum |
@@ -40,7 +44,7 @@ the plans under `docs/superpowers/plans/`.
 | [`rcasset`](docs/rcasset.md) | PNG to NES / SNES / Mega Drive / PC Engine / Master System tiles and their palettes, the Spectrum screen |
 | [`rcdisk`](docs/rcdisk.md) | disk images: Commodore `.d64/.d71/.d81`, CPC / +3 `.dsk`, Atari ST `.st/.msa` and hard disks, Atari `.atr` |
 | [`rctape`](docs/rctape.md) | tape images: Spectrum `.tzx/.tap`, C64 `.t64/.tap`, VIC-20, C16/Plus4 |
-| [`rcrom`](docs/rcrom.md) | Mega Drive, PC Engine and Master System ROMs: header and checksum info and repair, `.smd` conversion, copier header strip |
+| [`rcrom`](docs/rcrom.md) | Mega Drive, PC Engine, Master System, NES and SNES ROMs: header info, checksum repair (Sega), `.smd` conversion, copier header strip |
 | [`rcsnap`](docs/rcsnap.md) | snapshots and cartridges: Spectrum `.z80/.sna/.szx`, ZX81, CPC `.sna/.cpr`, C64 `.crt` |
 | [`rcchd`](docs/rcchd.md) | CHD files like `chdman`: CD, hard disk, DVD, raw; verified against chdman 0.289 |
 

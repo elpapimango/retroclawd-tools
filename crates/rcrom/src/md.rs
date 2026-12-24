@@ -78,7 +78,12 @@ fn long(b: &[u8], at: usize) -> u32 {
 /// The checksum of `rom`: words from `$200` to the header's ROM end (or the end of the file).
 #[must_use]
 pub fn checksum(rom: &[u8]) -> u16 {
-    let declared = long(rom, ROM_END_AT) as usize;
+    // a file too short for a header declares no end
+    let declared = if rom.len() < ROM_END_AT + 4 {
+        0
+    } else {
+        long(rom, ROM_END_AT) as usize
+    };
     let end = if declared >= 0x200 && declared < rom.len() {
         declared + 1
     } else {
@@ -204,4 +209,17 @@ pub fn fix(rom: &mut [u8], rom_end: bool) -> Result<Fixed, String> {
         new_checksum: new,
         rom_end_set: rom_end,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_checksum_of_a_file_too_short_for_a_header_is_that_of_no_words() {
+        for len in [0, 1, ROM_END_AT, ROM_END_AT + 3, 0x200] {
+            assert_eq!(checksum(&vec![0xFF; len]), 0, "{len} bytes");
+        }
+        assert_eq!(checksum(&vec![0xFF; 0x203]), 0xFFFFu16.wrapping_add(0xFF00));
+    }
 }

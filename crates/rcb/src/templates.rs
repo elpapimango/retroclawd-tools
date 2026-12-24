@@ -82,6 +82,13 @@ pub const ALL: &[Template] = &[
         extra_sources: &[],
     },
     Template {
+        machine: "pcengine-cd",
+        source_name: "main.asm",
+        source: ".org $4000             ; RAM: the System Card loads the program here from the disc\nstart:  sei\n        st0 #VDC_CR        ; background and sprites off: the BIOS's picture goes\n        st1 #0\n        st2 #0\n        lda #RED\n        stz VCE_INDEX      ; colour 0: the picture turns red\n        stz VCE_INDEX+1\n        sta VCE_DATA\n        stz VCE_DATA+1\n        stz VCE_INDEX      ; colour 256: and the border\n        ldx #1\n        stx VCE_INDEX+1\n        sta VCE_DATA\n        stz VCE_DATA+1\nforever: bra forever\n",
+        layout: "machine = \"pcengine-cd\"\nentry = \"start\"\n\n[options]\nsystem_card = \"syscard3.pce\"   # a System Card ROM of your own (1.0 to 3.0), next to this file or with a path: the BIOS\n                               # only boots a disc that carries the card's licence text, which is read from it\n",
+        extra_sources: &[],
+    },
+    Template {
         machine: "nes",
         source_name: "main.asm",
         source: ".org $8000\nreset:  sei\n        cld\n        ldx #$FF\n        txs\nforever: jmp forever\nnmi:    rti\nirq:    rti\n",
