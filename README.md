@@ -11,11 +11,15 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Machine | CPU | `rcb new --machine` | Image |
 |---|---|---|---|
 | Commodore 64 | 6502 | `c64` | `.prg` (with a `SYS` line), `.d64`, `.d81`, `.crt` |
+| Commodore 128 | 6502 | `c128` | `.prg` (with a `SYS` line) |
+| Commodore VIC-20 | 6502 | `vic20` | `.prg` (with a `SYS` line) |
+| Sinclair ZX81 | Z80 | `zx81` | `.p` |
 | ZX Spectrum | Z80 | `spectrum` | `.tap`, `.tzx` (with a BASIC loader), `.sna`, `.z80`, `.szx` |
 | Amstrad CPC | Z80 | `cpc` | `.dsk` |
 | Atari 8-bit | 6502 | `atari` | `.xex`, `.car` |
 | Atari ST | 68000 | `atari-st` | `.prg` |
 | NEC PC Engine | HuC6280 | `pcengine` | `.pce` HuCard (banked) |
+| NEC PC Engine CD-ROM² | HuC6280 | `pcengine-cd` | `.iso` data track (needs a System Card ROM of yours) |
 | NES / Famicom | 6502 | `nes` | `.nes` (iNES / NES 2.0, banked) |
 | Super Nintendo | 65816 (+ SPC700 code) | `snes` | `.sfc` LoROM, HiROM, ExHiROM |
 | Sega Master System, Game Gear | Z80 | `sms`, `gg` | `.sms` / `.gg` cartridge with the `TMR SEGA` header and checksum |

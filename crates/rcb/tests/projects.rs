@@ -31,6 +31,17 @@ fn every_template_builds_as_it_is() {
             t.machine,
             String::from_utf8_lossy(&out.stderr)
         );
+        if t.machine == "pcengine-cd" {
+            // the one project that needs a file of the user's: a System Card ROM, here one in form only
+            let out = rcb(&["build", "-C", &name], &d);
+            let e = String::from_utf8_lossy(&out.stderr).to_string();
+            assert!(!out.status.success() && e.contains("syscard3.pce"), "{e}");
+            let mut card = vec![0x41u8; 0x4000 + 1311];
+            card[0x4000..0x4002].copy_from_slice(&[0x82, 0xB1]);
+            let text = b"PC Engine CD-ROM SYSTEM";
+            card[0x4000 + 1237..][..text.len()].copy_from_slice(text);
+            std::fs::write(d.join(&name).join("syscard3.pce"), card).unwrap();
+        }
         let out = rcb(&["build", "-C", &name], &d);
         assert!(
             out.status.success(),
@@ -49,6 +60,17 @@ fn every_template_builds_as_it_is() {
         assert!(!d.join(&name).join("build").exists());
     }
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn every_machine_that_targets_lists_has_a_template() {
+    for (m, _) in rcb::machines() {
+        let name = m.name();
+        assert!(
+            templates::ALL.iter().any(|t| t.machine == name),
+            "`rcb targets` lists {name}, `rcb new` has no template for it"
+        );
+    }
 }
 
 #[test]
