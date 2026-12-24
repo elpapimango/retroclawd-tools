@@ -161,16 +161,21 @@ enum Command {
     Add {
         tape: PathBuf,
         files: Vec<PathBuf>,
-        /// Name in the header (single file only; default: the file name without extension, 10 characters).
+        /// Name in the header (single file only; default: the file name without extension, 10 characters, 16 on a CPC
+        /// `.cdt`).
         #[arg(long)]
         name: Option<String>,
-        /// What the file is: `code` (default), `basic`, or `data` (a block with no header).
+        /// What the file is: `code` (default), `basic`, or `data` (a block with no header; Spectrum only). A file with an
+        /// AMSDOS header brings its own type and addresses to a `.cdt`.
         #[arg(long = "type", short = 't', default_value = "code")]
         kind: String,
         /// Load address of code (`0x8000`, `$8000`, `32768`; default 32768).
         #[arg(long, value_parser = parse_u16)]
         load: Option<u16>,
-        /// BASIC: line to start at (default: none).
+        /// CPC `.cdt`: the address `RUN` starts code at (default: the load address).
+        #[arg(long, value_parser = parse_u16)]
+        entry: Option<u16>,
+        /// BASIC: line to start at (default: none; Spectrum only).
         #[arg(long)]
         line: Option<u16>,
         /// Pause after each block in ms.
@@ -191,6 +196,75 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+}
+
+fn is_cdt(path: &std::path::Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cdt"))
+}
+
+/// A host file made ready for a CPC tape.
+struct CpcFile<'a> {
+    name: String,
+    kind: u8,
+    load: u16,
+    entry: u16,
+    data: &'a [u8],
+}
+
+impl CpcFile<'_> {
+    fn as_file(&self) -> rctape::cpc::File<'_> {
+        rctape::cpc::File {
+            name: &self.name,
+            kind: self.kind,
+            load: self.load,
+            entry: self.entry,
+            data: self.data,
+        }
+    }
+}
+
+/// An AMSDOS header gives the type and addresses, and is left off; options given on the command line win.
+fn cpc_file<'a>(
+    name: &str,
+    name_given: bool,
+    data: &'a [u8],
+    kind: &str,
+    load: Option<u16>,
+    entry: Option<u16>,
+) -> Result<CpcFile<'a>, String> {
+    use dsk::cpm::header::{AMSDOS_BASIC, AMSDOS_BINARY, HEADER_SIZE, parse_amsdos};
+    let basic = match kind {
+        "code" => false,
+        "basic" => true,
+        "data" => {
+            return Err(
+                "a CPC tape has no blocks without a header: use --type code or basic".to_string(),
+            );
+        }
+        other => return Err(format!("--type must be code or basic, not \"{other}\"")),
+    };
+    let header = parse_amsdos(data);
+    let (kind, own_load, own_entry, data) = match &header {
+        Some(h) => {
+            let end = (HEADER_SIZE + h.length as usize).min(data.len());
+            (h.kind, h.load, Some(h.entry), &data[HEADER_SIZE..end])
+        }
+        None if basic => (AMSDOS_BASIC, rctape::cpc::BASIC_START, Some(0), data),
+        None => (AMSDOS_BINARY, 32768, None, data),
+    };
+    let load = load.unwrap_or(own_load);
+    let mut name = name.to_string();
+    if !name_given {
+        name = name.chars().take(rctape::cpc::NAME_LEN).collect();
+    }
+    Ok(CpcFile {
+        name,
+        kind,
+        load,
+        entry: entry.or(own_entry).unwrap_or(load),
+        data,
+    })
 }
 
 fn parse_u16(text: &str) -> Result<u16, String> {
@@ -884,6 +958,7 @@ fn run() -> Result<ExitCode, String> {
             name,
             kind,
             load,
+            entry,
             line,
             pause,
             output,
@@ -894,6 +969,14 @@ fn run() -> Result<ExitCode, String> {
             }
             if name.is_some() && files.len() != 1 {
                 return Err("--name works with a single file".to_string());
+            }
+            // a .cdt holds CPC records, whatever else is on it
+            let cpc = is_cdt(&tape) || output.as_deref().is_some_and(is_cdt);
+            if !cpc && entry.is_some() {
+                return Err("--entry is for a CPC .cdt".to_string());
+            }
+            if cpc && line.is_some() {
+                return Err("--line is for the Spectrum: a CPC tape has no start line".to_string());
             }
             let mut t = if tape.exists() {
                 read_blocks(&tape, "add to")?.0
@@ -908,6 +991,18 @@ fn run() -> Result<ExitCode, String> {
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 let tape_name = name.clone().unwrap_or(stem);
+                if cpc {
+                    let blocks = cpc_file(&tape_name, name.is_some(), &data, &kind, load, entry)
+                        .and_then(|file| rctape::cpc::records(&file.as_file(), pause))
+                        .map_err(|e| format!("{}: {e}", f.display()))?;
+                    rc_common::err(&format!(
+                        "rctape: {} -> {} block(s)\n",
+                        f.display(),
+                        blocks.len()
+                    ));
+                    t.blocks.extend(blocks);
+                    continue;
+                }
                 if data.len() > 0xFFFF - 2 {
                     return Err(format!(
                         "{}: {} bytes do not fit in one block (65533 at most)",
