@@ -145,6 +145,8 @@ fn run_arguments_come_from_the_table_or_the_machine() {
         ("zx81", "zx81", "--snapshot"),
         ("vic20", "vic20", "--program"),
         ("c128", "c128", "--program"),
+        ("nes", "nintendo-nes", "--rom"),
+        ("snes", "nintendo-snes", "--rom"),
     ] {
         let p = Project::parse(
             &d,
@@ -165,13 +167,9 @@ fn run_arguments_come_from_the_table_or_the_machine() {
         let a = p.run_args(false).unwrap();
         assert!(a.contains(&"--run".to_string()), "{machine}: {a:?}");
     }
-    let p = Project::parse(&d, "machine = \"snes\"\n[project]\nname = \"x\"\n").unwrap();
-    assert!(
-        p.run_args(false)
-            .unwrap_err()
-            .contains("no snes machine yet")
-            || p.run_args(false).is_err()
-    );
+    let p = Project::parse(&d, "machine = \"x68000\"\n[project]\nname = \"x\"\n").unwrap();
+    let error = p.run_args(false).unwrap_err();
+    assert!(error.contains("no x68000 machine yet"), "{error}");
     let p = Project::parse(
         &d,
         "machine = \"snes\"\n[project]\nname = \"x\"\n[run]\nargs = [\"snes\", \"{output}\"]\n",
