@@ -356,7 +356,7 @@ dependencies = [
 
 [[package]]
 name = "rc-common"
-version = "0.6.5"
+version = "0.6.6"
 
 [[package]]
 name = "rc-cpc-cartridge"
@@ -402,9 +402,9 @@ dependencies = [
 
 [[package]]
 name = "rc-dsk"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a818b079779b36271f6890568a1ca7edbf96d0b1d0d7a30b9855dac65fa56f87"
+checksum = "7f3a7c9c59d926a60e74e3dde4cb08b12e33e0ec52de72f72276e04e0449bc39"
 
 [[package]]
 name = "rc-g64"
@@ -426,15 +426,15 @@ dependencies = [
 
 [[package]]
 name = "rc-ines"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4036af247183945e11e500e11b63c1c911769e433495ae83f052982694b3f547"
+checksum = "f170f5c625b99b23841b444a864fd040618cc87e999623625f3fd7a47b58982d"
 
 [[package]]
 name = "rc-m68k"
-version = "0.4.0"
+version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "926362a0968d2844ea8cc1a89fc6b400a1e50c1eb13195ecca8221ea7b9327b5"
+checksum = "354f4e5dbe9ac8fc60f26cf8fba8331f4b0e9648fa966cb69a5c6192392c3237"
 dependencies = [
  "serde",
 ]
@@ -447,9 +447,9 @@ checksum = "c984f022bee44a3589337482b1e6218137d1d2f58b397ebf314b024ce215a28d"
 
 [[package]]
 name = "rc-mos6502"
-version = "0.1.1"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d67719b8710b9e6e692d8e1363b53128c9fd70ef2fa136e091945a01a83d5bd3"
+checksum = "741b08dddbdd1ca1036353b11477a9f7a702cbbc8d0e4a864ce790c356ed0365"
 dependencies = [
  "rc-machine",
  "serde",
@@ -491,9 +491,9 @@ dependencies = [
 
 [[package]]
 name = "rc-w65c816"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89e8f106f461c185fafe67f9d04ae2a0148ba2fa6a486d2bfacefe3df78485cd"
+checksum = "12076ddab1b95cc283ecd90cbd722444f443e110cdf75b2aae4c8991b8b4666b"
 dependencies = [
  "serde",
 ]
@@ -541,7 +541,7 @@ checksum = "acdc748316044913fa9d97c98772e4c21ef9a166a0bc14511a840fb6bb1bb463"
 
 [[package]]
 name = "rcar"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-common",
@@ -550,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "rcasm"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-common",
@@ -565,7 +565,7 @@ dependencies = [
 
 [[package]]
 name = "rcasset"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "png",
@@ -574,7 +574,7 @@ dependencies = [
 
 [[package]]
 name = "rcb"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-common",
@@ -585,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "rcchd"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-chd",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "rcdis"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-common",
@@ -609,7 +609,7 @@ dependencies = [
 
 [[package]]
 name = "rcdisk"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "flate2",
@@ -627,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "rcld"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-amiga",
@@ -657,7 +657,7 @@ dependencies = [
 
 [[package]]
 name = "rcsnap"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-atari-media",
@@ -675,7 +675,7 @@ dependencies = [
 
 [[package]]
 name = "rctape"
-version = "0.6.5"
+version = "0.6.6"
 dependencies = [
  "clap",
  "rc-atari-media",
