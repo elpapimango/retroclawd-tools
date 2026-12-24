@@ -1,6 +1,6 @@
 # rcrom
 
-Look inside and fix Mega Drive, PC Engine and Master System / Game Gear ROM images.
+Look inside Mega Drive, PC Engine, Master System / Game Gear, NES and SNES ROM images, and fix those with a checksum.
 
 ```
 rcrom info game.md          # header: titles, serial, region, ranges, SRAM, checksum (ok / differs)
@@ -9,6 +9,8 @@ rcrom fix game.md [-o out.md] [--rom-end] [--force]
 rcrom convert game.smd game.md      # .smd -> plain ROM
 rcrom convert game.md game.smd      # plain ROM -> .smd
 rcrom info game.pce         # size, banks, copier header, reset vector
+rcrom info game.nes         # iNES / NES 2.0: mapper, PRG and CHR sizes, mirroring, battery
+rcrom info game.sfc         # SNES: title, mapping, sizes
 rcrom strip game.pce out.pce        # remove a 512-byte copier header
 ```
 

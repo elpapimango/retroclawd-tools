@@ -8,8 +8,8 @@ use std::process::ExitCode;
 #[command(
     name = "rcrom",
     version,
-    about = "Look inside and fix Mega Drive, PC Engine and Master System ROM images",
-    long_about = "Look inside and fix Mega Drive and PC Engine ROM images.\n\n\
+    about = "Look inside Mega Drive, PC Engine, Master System, NES and SNES ROM images, and fix Sega checksums",
+    long_about = "Look inside Mega Drive, PC Engine, Master System, NES and SNES ROM images, and fix Sega checksums.\n\n\
         Mega Drive: the header (titles, serial, region, ranges, SRAM, checksum), the checksum repair and the Super Magic Drive \
         .smd interleave. PC Engine HuCards: size, banks, copier header, reset vector. Master System and Game Gear: the TMR SEGA header and its \
         checksum.\n\n\
