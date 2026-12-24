@@ -20,6 +20,7 @@ pub mod nes;
 pub mod pcengine;
 pub mod pcengine_cd;
 pub mod place;
+pub mod sega32x;
 pub mod segacd;
 pub mod snes;
 pub mod templates;
@@ -120,7 +121,12 @@ fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
         (Machine::Nes, _) => Ok(rcasm::Cpu::Mos6502),
         (Machine::Snes, _) => Ok(rcasm::Cpu::W65816),
         (
-            Machine::Amiga | Machine::X68000 | Machine::Genesis | Machine::NeoGeo | Machine::SegaCd,
+            Machine::Amiga
+            | Machine::X68000
+            | Machine::Genesis
+            | Machine::NeoGeo
+            | Machine::SegaCd
+            | Machine::Sega32x,
             _,
         ) => Err(
             "the Amiga and the X68000 are 68000 machines: they are built by their own modules"
@@ -150,7 +156,9 @@ pub(crate) fn m68k_model(layout: &Layout) -> Result<rcasm::m68k::Model, String> 
     let model = rcasm::m68k::parse_model(name)
         .ok_or_else(|| format!("cpu \"{name}\": 68000, 68008, 68010, 68020, 68030 or 68040"))?;
     match layout.machine {
-        Machine::Genesis | Machine::NeoGeo | Machine::SegaCd if model != Model::M68000 => {
+        Machine::Genesis | Machine::NeoGeo | Machine::SegaCd | Machine::Sega32x
+            if model != Model::M68000 =>
+        {
             Err(format!("cpu \"{name}\": this machine's board has a 68000"))
         }
         Machine::X68000 if !matches!(model, Model::M68000 | Model::M68030) => Err(format!(
@@ -169,6 +177,7 @@ pub(crate) fn is_68k(layout: &Layout) -> bool {
             | Machine::Genesis
             | Machine::NeoGeo
             | Machine::SegaCd
+            | Machine::Sega32x
     ) || (layout.machine == Machine::Generic
         && layout
             .cpu
@@ -568,7 +577,19 @@ fn debug_info_68k(
         vec![sources]
     };
     let mut info = rc_common::dbg::DebugInfo::default();
-    for group in groups {
+    for mut group in groups {
+        if layout.machine == Machine::Sega32x {
+            // the SH-2s' sources, which are a program of their own
+            let mut sub = Vec::new();
+            for p in std::mem::take(&mut group) {
+                if sega32x::is_sh2(&p)? {
+                    sub.push(p);
+                } else {
+                    group.push(p);
+                }
+            }
+            info = sh2_debug_info(&sub, base, &defines)?;
+        }
         let text: String = group
             .iter()
             .map(|p| {
@@ -608,6 +629,37 @@ fn debug_info_68k(
         }
     }
     Ok(Some(slashes(info).to_text()))
+}
+
+/// The lines of the 32X's SH-2 sources.
+fn sh2_debug_info(
+    sources: &[PathBuf],
+    base: &Path,
+    defines: &[(String, i64)],
+) -> Result<rc_common::dbg::DebugInfo, String> {
+    if sources.is_empty() {
+        return Ok(rc_common::dbg::DebugInfo::default());
+    }
+    let opts = rcasm::Options {
+        cpu: Some(rcasm::Cpu::Sh2),
+        defines: defines.to_vec(),
+        include_dirs: vec![base.to_path_buf()],
+        ..rcasm::Options::default()
+    };
+    rcasm::assemble(
+        "layout",
+        &sega32x::include_all(sources),
+        &opts,
+        &rcasm::DiskFiles,
+    )
+    .map(|asm| rcasm::debug_info(&asm))
+    .map_err(|diags| {
+        diags
+            .iter()
+            .map(|d| d.to_string())
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
 }
 
 /// The first bytes of a relocatable program's text as hex, `??` for the bytes of the longs the loader relocates.
@@ -686,6 +738,9 @@ pub fn build(
     }
     if layout.machine == Machine::PcEngineCd {
         return pcengine_cd::build(layout, base, output, cli_defines);
+    }
+    if layout.machine == Machine::Sega32x {
+        return sega32x::build(layout, base, output, cli_defines);
     }
     if layout.machine == Machine::SegaCd {
         return segacd::build(layout, base, output, cli_defines);

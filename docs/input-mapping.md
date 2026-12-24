@@ -19,7 +19,7 @@ machine, and `cargo test -p retroclawd machine_tests` there fails when a machine
 | Atari STE | pads 1-2, on the joystick and the enhanced port | the same | |
 | Amiga 500, 500+, 1200 | pads 1-2, two buttons | Help, numeric `(` `)`, the European key, both Amiga keys | |
 | PC Engine, PC Engine CD | pads 1-2 | none | |
-| Mega Drive, Mega-CD | pads 1-4, six buttons | none | |
+| Mega Drive, Mega-CD, 32X | pads 1-4, six buttons | none | |
 | Master System, Game Gear, SG-1000 | pads 1-2 | none | |
 | SC-3000 | pads 1-2 | both buttons, Reset, cursor keys, Func, Graph, Eng, pi, `@` `^` yen `:` `[` `]` | typing by character (`--layout symbolic`, paste): the adapter does not say what its keys type |
 | Neo Geo | pads 1-2, with Start, Select and coin | none | |

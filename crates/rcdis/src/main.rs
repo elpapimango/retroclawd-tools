@@ -93,9 +93,12 @@ fn main() -> ExitCode {
     ) {
         return run_65816(&cli);
     }
+    if Cpu::parse(&cli.cpu) == Some(Cpu::Sh2) {
+        return run_sh2(&cli);
+    }
     let Some(cpu) = Cpu::parse(&cli.cpu) else {
         return fail(format!(
-            "unknown CPU \"{}\" (6502, z80, huc6280, 65816, spc700, 68000, 68008, 68010, 68020, 68030 or 68040)",
+            "unknown CPU \"{}\" (6502, z80, huc6280, 65816, spc700, sh2, 68000, 68008, 68010, 68020, 68030 or 68040)",
             cli.cpu
         ));
     };
@@ -285,6 +288,56 @@ fn run_65816(cli: &Cli) -> ExitCode {
         comments: cli.addresses,
     };
     let result = match rcdis::w65816::disassemble(body, &opts) {
+        Ok(r) => r,
+        Err(e) => return fail(e),
+    };
+    match &cli.output {
+        Some(path) => {
+            if let Err(e) = write_file(path, result.source.as_bytes(), cli.force) {
+                return fail(e);
+            }
+        }
+        None => rc_common::out(&result.source),
+    }
+    rc_common::err(&format!(
+        "rcdis: {} instructions, {} data bytes, {} labels",
+        result.instructions, result.data_bytes, result.labels
+    ));
+    ExitCode::SUCCESS
+}
+
+/// `--cpu sh2`: a linear sweep over a raw file, with 32-bit addresses.
+fn run_sh2(cli: &Cli) -> ExitCode {
+    let raw = match std::fs::read(&cli.file) {
+        Ok(b) => b,
+        Err(e) => return fail(format!("cannot read {}: {e}", cli.file.display())),
+    };
+    let Some(org) = &cli.org else {
+        return fail("an SH-2 file needs --org <address> (the address of its first byte)");
+    };
+    let org = match rc_common::parse_number(org).map(u32::try_from) {
+        Ok(Ok(a)) => a,
+        Ok(Err(_)) => return fail("--org: out of range"),
+        Err(e) => return fail(format!("--org: {e}")),
+    };
+    if cli.skip > raw.len() {
+        return fail(format!("--skip {} is past the end of the file", cli.skip));
+    }
+    let body = &raw[cli.skip..];
+    let body = &body[..cli.length.map_or(body.len(), |l| l.min(body.len()))];
+    if !cli.entry.is_empty() || cli.follow || !cli.data.is_empty() || !cli.symbols.is_empty() {
+        return fail(
+            "the SH-2 disassembler is a linear sweep: --entry, --follow, --data and --symbols are not available",
+        );
+    }
+    let Some(org) = org.checked_add(cli.skip as u32) else {
+        return fail("the start address passes the address space");
+    };
+    let opts = rcdis::sh2::Sh2Options {
+        org,
+        comments: cli.addresses,
+    };
+    let result = match rcdis::sh2::disassemble(body, &opts) {
         Ok(r) => r,
         Err(e) => return fail(e),
     };

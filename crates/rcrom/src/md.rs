@@ -154,6 +154,23 @@ pub fn info(rom: &[u8], interleaved: bool) -> Result<Info, String> {
             ),
         );
     }
+    // the 32X's second header: version, source, destination, length, starts, vector tables
+    if rom.get(0x3C0..0x3D0) == Some(b"MARS CHECK MODE ") && rom.len() >= 0x3F0 {
+        let at = |i: usize| long(rom, 0x3D0 + 4 * i);
+        i.field(
+            "32X SH-2 program",
+            format!(
+                "${:X} bytes at ${:06X}, copied to ${:08X}",
+                at(3),
+                at(1),
+                at(2).wrapping_add(0x0600_0000)
+            ),
+        );
+        i.field(
+            "32X SH-2 starts",
+            format!("master ${:08X}, slave ${:08X}", at(4), at(5)),
+        );
+    }
     let stored = u16::from_be_bytes([rom[CHECKSUM_AT], rom[CHECKSUM_AT + 1]]);
     let actual = checksum(rom);
     i.field(

@@ -135,6 +135,13 @@ done:   rts
 msg:    .byte "HI", 0
 ```
 
+## The SH-2 (`--cpu sh2`)
+
+`--cpu sh2` (also `sh7604`, `sh7095`) takes the syntax of the Hitachi manuals: `mov.l @($10,r5),r6`, `mov.l @(r0,r4),r1`, `mov.w r0,@-r15`, `add #-4,r15`, `bt/s label`, `and.b #$F0,@(r0,gbr)`.
+A constant that does not fit an immediate stands in a literal pool: `mov.l big,r1` loads the long at the label `big` (PC-relative, 1020 bytes ahead at most; `mov.w` 510; `mova` gives the address),
+and `.align 4` before `.long` puts it where the processor reads it. Data is big endian, addresses are 31 bits, `.long` is a directive of every CPU. The pool is written by hand and delay slots are the
+program's own: nothing is moved or filled in. There is no object form (`-f obj`): sources are assembled together.
+
 ## The 65816 and the SPC700 (`--cpu 65816`, `--cpu spc700`)
 
 Both back ends take their encoding table from the CPU crates' disassemblers (`rc-w65c816`, `rc-spc700`), so every instruction the debugger shows assembles.

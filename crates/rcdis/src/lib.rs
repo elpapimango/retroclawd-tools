@@ -9,6 +9,7 @@
 //! written as `.byte` instead.
 
 pub mod m68k;
+pub mod sh2;
 pub mod w65816;
 
 use machine::SymbolTable;
@@ -271,7 +272,7 @@ pub fn disassemble(image: &[u8], opts: &Options) -> Result<Disassembly, String> 
         );
     }
     if opts.cpu == Cpu::Sh2 {
-        return Err("rcdis does not disassemble the SH-2 yet".to_string());
+        return Err("the SH-2 is disassembled by rcdis::sh2 (32-bit addresses)".to_string());
     }
     let org = opts.org as usize;
     let end = org + image.len();

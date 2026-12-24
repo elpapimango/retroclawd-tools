@@ -652,6 +652,7 @@ fn can_make(machine: Machine) -> &'static str {
         Machine::Genesis => ".md .bin .gen",
         Machine::NeoGeo => ".zip",
         Machine::SegaCd => ".iso",
+        Machine::Sega32x => ".32x .bin",
         Machine::PcEngineCd => ".iso",
         Machine::Sms => ".sms .bin",
         Machine::GameGear => ".gg .bin",

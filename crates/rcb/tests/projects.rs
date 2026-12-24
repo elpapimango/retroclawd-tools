@@ -274,6 +274,7 @@ fn the_flat_68000_machines_get_debug_information_at_their_run_addresses() {
         ("genesis", vec!["0x200"]),
         ("neogeo", vec!["0x0 "]),
         ("segacd", vec!["0xFF0584", "0x6000"]),
+        ("sega32x", vec!["0x880800", "0x6000200"]),
     ] {
         let name = format!("p-{machine}");
         assert!(

@@ -65,6 +65,9 @@ pub enum Machine {
     NeoGeo,
     /// The Sega Mega-CD: a main and a sub 68000 program on a data disc, written as an `.iso`.
     SegaCd,
+    /// Sega 32X: a cartridge for the 68000 and the two SH-2s.
+    #[serde(rename = "sega32x")]
+    Sega32x,
     /// The PC Engine CD-ROM: HuC6280 code loaded by the System Card's IPL, written as a data track `.iso`.
     #[serde(rename = "pcengine-cd")]
     PcEngineCd,
@@ -96,6 +99,7 @@ impl Machine {
             Machine::Genesis => "genesis",
             Machine::NeoGeo => "neogeo",
             Machine::SegaCd => "segacd",
+            Machine::Sega32x => "sega32x",
             Machine::PcEngineCd => "pcengine-cd",
             Machine::Sms => "sms",
             Machine::GameGear => "gg",
@@ -267,7 +271,7 @@ pub struct Options {
     pub v1: Option<String>,
     pub v2: Option<String>,
     /// Mega-CD: a file with the region security code (the first $584 bytes of the initial program). Neo Geo: the
-    /// security code, or a cartridge program file holding it.
+    /// security code, or a cartridge program file holding it. 32X: Sega's initial program, or a cartridge holding it.
     pub security: Option<String>,
     /// PC Engine CD: a System Card ROM (any version), from which the licence notice and the IPL text the BIOS checks are copied.
     pub system_card: Option<String>,
