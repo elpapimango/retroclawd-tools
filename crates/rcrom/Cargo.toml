@@ -1,7 +1,7 @@
 [package]
 name = "rcrom"
 description = "Inspect and fix Mega Drive, PC Engine, Master System, Game Gear, NES and Super Nintendo ROM images (retroclawd tools)"
-version = "0.6.6"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -14,7 +14,7 @@ name = "rcrom"
 path = "src/main.rs"
 
 [dependencies]
-rc-common = { path = "../rc-common", version = "0.6.5" }
+rc-common = { path = "../rc-common", version = "0.6.6" }
 clap.workspace = true
 ines.workspace = true
 sfc.workspace = true
