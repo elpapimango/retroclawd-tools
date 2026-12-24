@@ -20,6 +20,7 @@ pub enum Cpu {
     Huc6280,
     W65816,
     Spc700,
+    Sh2,
 }
 
 impl Cpu {
@@ -30,6 +31,7 @@ impl Cpu {
             "huc6280" | "pce" | "pcengine" | "turbografx" => Some(Cpu::Huc6280),
             "65816" | "65c816" | "w65c816" | "wdc65816" | "snes" => Some(Cpu::W65816),
             "spc700" | "spc" | "snes-apu" => Some(Cpu::Spc700),
+            "sh2" | "sh-2" | "sh7604" | "sh7095" => Some(Cpu::Sh2),
             _ => None,
         }
     }
@@ -38,8 +40,15 @@ impl Cpu {
     pub fn addr_bits(self) -> u32 {
         match self {
             Cpu::W65816 => 24,
+            // up to the cache-through and purge areas; the on-chip addresses above are no place for code
+            Cpu::Sh2 => 31,
             _ => 16,
         }
+    }
+
+    /// Whether 16 and 32-bit data stand with the high byte first.
+    pub fn big_endian(self) -> bool {
+        self == Cpu::Sh2
     }
 
     pub fn name(self) -> &'static str {
@@ -49,6 +58,7 @@ impl Cpu {
             Cpu::Huc6280 => "huc6280",
             Cpu::W65816 => "65816",
             Cpu::Spc700 => "spc700",
+            Cpu::Sh2 => "sh2",
         }
     }
 
@@ -61,6 +71,7 @@ impl Cpu {
             Cpu::Huc6280 => crate::huc6280::is_mnemonic(&upper),
             Cpu::W65816 => crate::w65816::is_mnemonic(&upper),
             Cpu::Spc700 => crate::spc700::is_mnemonic(&upper),
+            Cpu::Sh2 => crate::sh2::is_mnemonic(&upper),
         }
     }
 }
@@ -118,6 +129,7 @@ pub fn encode(cpu: Cpu, mnemonic: &str, operand: &str, site: &Site) -> Result<En
         Cpu::Huc6280 => crate::huc6280::encode(mnemonic, operand, site),
         Cpu::W65816 => crate::w65816::encode(mnemonic, operand, site),
         Cpu::Spc700 => crate::spc700::encode(mnemonic, operand, site),
+        Cpu::Sh2 => crate::sh2::encode(mnemonic, operand, site),
     }
 }
 
