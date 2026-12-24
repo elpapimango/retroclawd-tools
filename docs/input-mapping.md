@@ -18,6 +18,7 @@ machine, and `cargo test -p retroclawd machine_tests` there fails when a machine
 | Atari ST, Mega ST | pads 1-2 | Help, Undo, numeric `(` `)` | |
 | Atari STE | pads 1-2, on the joystick and the enhanced port | the same | |
 | Amiga 500, 500+, 1200 | pads 1-2, two buttons | Help, numeric `(` `)`, the European key, both Amiga keys | |
+| Amiga CD32 | pads 1-2, all seven buttons (red, blue, yellow, green, reverse, forward, play); pad 1 also on the keyboard | - | no keyboard on the machine |
 | PC Engine, PC Engine CD | pads 1-2 | none | |
 | Mega Drive, Mega-CD | pads 1-4, six buttons | none | |
 | Master System, Game Gear, SG-1000 | pads 1-2 | none | |
