@@ -9,6 +9,7 @@ pub mod cpu;
 pub mod expr;
 mod huc6280;
 pub mod m68k;
+mod sh2;
 mod spc700;
 pub mod text;
 pub mod vasm;
@@ -66,7 +67,8 @@ fn symbol_name(name: &str) -> String {
 pub fn symbols_text(asm: &Assembly, all: bool, style: SymbolStyle) -> String {
     let mut out = String::new();
     for s in &asm.symbols {
-        if !(all || s.label) || !(0..=0xFFFF).contains(&s.value) {
+        let top = if s.label { 0xFFFF_FFFF } else { 0xFFFF };
+        if !(all || s.label) || !(0..=top).contains(&s.value) {
             continue;
         }
         let name = symbol_name(&s.name);

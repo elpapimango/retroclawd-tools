@@ -21,5 +21,6 @@ mos6502.workspace = true
 m68k.workspace = true
 huc6280.workspace = true
 w65c816.workspace = true
+sh2.workspace = true
 spc700.workspace = true
 clap.workspace = true

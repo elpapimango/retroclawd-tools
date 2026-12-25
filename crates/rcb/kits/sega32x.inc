@@ -1,0 +1,51 @@
+; Sega 32X hardware kit, for the 68000's sources and the SH-2s' (the Mega Drive's own hardware is in `rcb kit genesis`).
+; 68000: the 32X's registers
+MARS_ID         = $A130EC    ; "MARS"
+MARS_ADAPTER    = $A15100    ; bit 15 FM (1: the SH-2s have the 32X's video), 7 REN, 1 RES (0: SH-2s held in reset), 0 ADEN
+MARS_INT        = $A15102    ; bit 1 CMD interrupt to the slave, bit 0 to the master
+MARS_BANK       = $A15104    ; bits 1-0: the megabyte at $900000
+MARS_DREQ       = $A15106    ; bit 7 full, 2 68S (start), 0 RV (1: the cartridge at $000000, for DMA from it)
+MARS_DREQ_SRC   = $A15108    ; long
+MARS_DREQ_DST   = $A1510C    ; long
+MARS_DREQ_LEN   = $A15110    ; words, a multiple of 4
+MARS_FIFO       = $A15112
+MARS_COMM0      = $A15120    ; eight words shared with the SH-2s, to $A1512E; "M_OK" and "S_OK" at the start
+MARS_COMM4      = $A15124
+MARS_COMM8      = $A15128
+MARS_COMM12     = $A1512C
+MARS_PWM        = $A15130    ; control, cycle, left, right, both
+MARS_VDP_MODE   = $A15180
+MARS_VDP_FBCTL  = $A1518A
+MARS_PALETTE    = $A15200    ; 256 words
+MARS_FRAME      = $840000    ; the frame buffer, 128 KB
+MARS_OVERWRITE  = $860000    ; the same, zero bytes are not written
+MARS_CART       = $880000    ; the first 512 KB of the cartridge
+MARS_CART_BANK  = $900000
+; SH-2: the same, past the cache
+SH_ADAPTER      = $20004000  ; bit 15 FM, 9 ADEN, 8 cartridge (0: in), 7 HEN, 3 V, 2 H, 1 CMD, 0 PWM interrupts on
+SH_HCOUNT       = $20004004  ; an H interrupt every so many lines and one
+SH_DREQ         = $20004006
+SH_FIFO         = $20004012
+SH_VRES_CLEAR   = $20004014  ; a write ends the interrupt
+SH_V_CLEAR      = $20004016
+SH_H_CLEAR      = $20004018
+SH_CMD_CLEAR    = $2000401A
+SH_PWM_CLEAR    = $2000401C
+SH_COMM0        = $20004020
+SH_COMM4        = $20004024
+SH_COMM8        = $20004028
+SH_COMM12       = $2000402C
+SH_PWM          = $20004030  ; control, cycle, left, right, both
+SH_VDP_MODE     = $20004100  ; bits 1-0: 0 blank, 1 packed pixel, 2 direct colour, 3 run length
+SH_VDP_SHIFT    = $20004102
+SH_FILL_LEN     = $20004104
+SH_FILL_ADDR    = $20004106
+SH_FILL_DATA    = $20004108
+SH_VDP_FBCTL    = $2000410A  ; bit 15 vertical blank, 14 horizontal blank, 13 palette free, 1 frame buffer busy, 0 FS
+SH_PALETTE      = $20004200  ; 256 words: bit 15 in front of the Mega Drive, blue, green, red (5 bits each)
+SH_CART         = $02000000  ; add $20000000 to pass the cache
+SH_FRAME        = $24000000  ; 256 words of line starts (in words), then pixels
+SH_OVERWRITE    = $24020000
+SH_SDRAM        = $06000000  ; 256 KB
+SH_CACHE_CTL    = $FFFFFE92  ; bit 4 purge, 0 on
+; Checked against the 32X Hardware Manual (MAR-32), 2026-12-24.

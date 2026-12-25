@@ -24,6 +24,7 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Super Nintendo | 65816 (+ SPC700 code) | `snes` | `.sfc` LoROM, HiROM, ExHiROM |
 | Sega Master System, Game Gear | Z80 | `sms`, `gg` | `.sms` / `.gg` cartridge with the `TMR SEGA` header and checksum |
 | Sega Mega Drive | 68000 | `genesis` | `.md` ROM with vectors, header, checksum |
+| Sega 32X | 68000, SH-2 x 2 | `sega32x` | `.32x` cartridge with both headers, checksum |
 | SNK Neo Geo | 68000 | `neogeo` | cartridge set `.zip` |
 | Amiga | 68000-68040 | `amiga` | hunk executable, `.adf` disk |
 | Sharp X68000 | 68000 | `x68000` | `.x` executable, `.xdf` floppy with a Human68k filesystem |

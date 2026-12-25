@@ -22,7 +22,9 @@ The kind of a file is decided by its content (`SEGA` at `$100`, the `.smd` heade
 `fix` writes the right one. The export Master System BIOS refuses a cartridge whose checksum is wrong; Japanese releases,
 many Brazilian ones and Game Gear cartridges often carry a wrong one and never meet a BIOS that looks.
 
-## Mega Drive
+## Mega Drive (and 32X)
+
+A 32X cartridge has the same header; `info` also shows its second one at `$3C0` (the SH-2 program's place, length and starts).
 
 The header is 256 bytes at `$100`. The checksum (`$18E`) is the sum modulo 65536 of the big-endian words from `$200` to the ROM end the header
 gives (`$1A4`), or to the end of the file when that end is outside it. `fix` writes it (in place without `-o`, which keeps the file's name; a copy with

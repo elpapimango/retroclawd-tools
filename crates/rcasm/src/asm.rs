@@ -383,6 +383,7 @@ const DIRECTIVES: &[&str] = &[
     "word",
     "dw",
     "defw",
+    "long",
     "text",
     "ascii",
     "asciiz",
@@ -525,6 +526,10 @@ impl<'f> Asm<'f> {
     /// The size of the CPU's address space (65536 until a CPU is chosen).
     fn limit(&self) -> u32 {
         1 << self.cpu.map_or(16, |c| c.addr_bits())
+    }
+
+    fn big_endian(&self) -> bool {
+        self.cpu.is_some_and(Cpu::big_endian)
     }
 
     fn active(&self) -> bool {
@@ -873,7 +878,12 @@ impl<'f> Asm<'f> {
                     value: a3.trim(),
                 };
             }
-            if col0 && !word.starts_with('.') && !self.is_known_word(word) {
+            // (an SH-2 mnemonic can hold a slash: `cmp/eq`)
+            if col0
+                && !word.starts_with('.')
+                && !self.is_known_word(word)
+                && !self.is_known_word(take_word(rest).0)
+            {
                 labels.push(word);
                 rest = a2;
                 col0 = false;
@@ -1091,6 +1101,13 @@ impl<'f> Asm<'f> {
             self.error(src, "the program counter passed $FFFF");
             return;
         }
+        if self.ob.on && cpu == Cpu::Sh2 {
+            self.error(
+                src,
+                "SH-2 code has no relocatable form: assemble it to an image",
+            );
+            return;
+        }
         if self.ob.on {
             self.object_instruction(src, cpu, word, operand);
             return;
@@ -1304,7 +1321,12 @@ impl<'f> Asm<'f> {
                     };
                     match value {
                         Ok(v) if (-32768..=65535).contains(&v) => {
-                            out.extend_from_slice(&((v & 0xFFFF) as u16).to_le_bytes())
+                            let v = (v & 0xFFFF) as u16;
+                            out.extend(if self.big_endian() {
+                                v.to_be_bytes()
+                            } else {
+                                v.to_le_bytes()
+                            });
                         }
                         Ok(v) => {
                             self.error(src, format!("{v} does not fit in 16 bits"));
@@ -1315,6 +1337,37 @@ impl<'f> Asm<'f> {
                             return;
                         }
                     }
+                }
+                self.emit(src, &out);
+            }
+            "long" if self.ob.on => self.error(
+                src,
+                ".long is for images: an object has no 32-bit relocation",
+            ),
+            "long" => {
+                let mut out = Vec::new();
+                for part in split_top(operand) {
+                    match self.eval_data(part) {
+                        Ok(v) if (-0x8000_0000..=0xFFFF_FFFF).contains(&v) => {
+                            out.extend(if self.big_endian() {
+                                (v as u32).to_be_bytes()
+                            } else {
+                                (v as u32).to_le_bytes()
+                            });
+                        }
+                        Ok(v) => {
+                            self.error(src, format!("{v} does not fit in 32 bits"));
+                            return;
+                        }
+                        Err(e) => {
+                            self.error(src, e);
+                            return;
+                        }
+                    }
+                }
+                if out.is_empty() {
+                    self.error(src, ".long needs at least one value");
+                    return;
                 }
                 self.emit(src, &out);
             }

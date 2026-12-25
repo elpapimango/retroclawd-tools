@@ -79,6 +79,11 @@ pub const ALL: &[Kit] = &[
         text: include_str!("../kits/segacd.inc"),
     },
     Kit {
+        machine: "sega32x",
+        about: "32X registers, frame buffer, palette and memory, for the 68000 and the SH-2s",
+        text: include_str!("../kits/sega32x.inc"),
+    },
+    Kit {
         machine: "neogeo",
         about: "the REG_ registers, palette RAM, video RAM map",
         text: include_str!("../kits/neogeo.inc"),

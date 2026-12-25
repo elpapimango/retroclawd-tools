@@ -21,7 +21,7 @@ machine, and `cargo test -p retroclawd machine_tests` there fails when a machine
 | X68000, X68030 | pads 1-2, two buttons | with Ctrl: F1-F5 are XF1-XF5, F6-F8 Kana, Romaji and Code Input, Home Help, End Break, Insert Copy, Delete Register, Backspace Symbol, Page Up and Page Down Hiragana and Full Width, numeric Enter and `.` its `=` and `,`, Num Lock the front INTERRUPT switch; Shift+End `_`; both Alts are Opt.1 and Opt.2 | |
 | Amiga CD32 | pads 1-2, all seven buttons (red, blue, yellow, green, reverse, forward, play); pad 1 also on the keyboard | - | no keyboard on the machine |
 | PC Engine, PC Engine CD | pads 1-2 | none | |
-| Mega Drive, Mega-CD | pads 1-4, six buttons | none | |
+| Mega Drive, Mega-CD, 32X | pads 1-4, six buttons | none | |
 | Master System, Game Gear, SG-1000 | pads 1-2 | none | |
 | SC-3000 | pads 1-2 | both buttons, Reset, cursor keys, Func, Graph, Eng, pi, `@` `^` yen `:` `[` `]` | typing by character (`--layout symbolic`, paste): the adapter does not say what its keys type |
 | Neo Geo | pads 1-2, with Start, Select and coin | none | |

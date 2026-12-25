@@ -45,7 +45,7 @@ pub fn detect(bytes: &[u8], ext: &str) -> Option<&'static str> {
     match ext {
         "nes" => Some("nes"),
         "pce" | "tg16" => Some("pce"),
-        "md" | "gen" | "bin" | "smd" => Some("md"),
+        "md" | "gen" | "bin" | "smd" | "32x" => Some("md"),
         _ => None,
     }
 }

@@ -23,6 +23,28 @@ fn checksum_is_the_word_sum_from_0x200() {
 }
 
 #[test]
+fn info_shows_the_32x_header() {
+    let mut rom = md_rom(0x8000);
+    rom[0x3C0..0x3D0].copy_from_slice(b"MARS CHECK MODE ");
+    for (i, v) in [0u32, 0x4000, 0x100, 0x1234, 0x0600_0140, 0x0600_0144]
+        .iter()
+        .enumerate()
+    {
+        rom[0x3D0 + 4 * i..0x3D4 + 4 * i].copy_from_slice(&v.to_be_bytes());
+    }
+    let i = md::info(&rom, false).unwrap();
+    let field = |k: &str| i.fields.iter().find(|f| f.0 == k).map(|f| f.1.clone());
+    assert_eq!(
+        field("32X SH-2 program").as_deref(),
+        Some("$1234 bytes at $004000, copied to $06000100")
+    );
+    assert_eq!(
+        field("32X SH-2 starts").as_deref(),
+        Some("master $06000140, slave $06000144")
+    );
+}
+
+#[test]
 fn fix_writes_the_checksum_and_info_reports_ok() {
     let mut rom = md_rom(0x8000);
     let f = md::fix(&mut rom, false).unwrap();

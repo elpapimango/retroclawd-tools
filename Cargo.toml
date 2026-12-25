@@ -26,6 +26,7 @@ g64 = { package = "rc-g64", version = "0.1" }
 machine = { package = "rc-machine", version = "0.1" }
 huc6280 = { package = "rc-huc6280", version = "0.1" }
 w65c816 = { package = "rc-w65c816", version = "0.1" }
+sh2 = { package = "rc-sh2", version = "0.1" }
 spc700 = { package = "rc-spc700", version = "0.1" }
 ines = { package = "rc-ines", version = "0.1" }
 sfc = { package = "rc-sfc", version = "0.1" }

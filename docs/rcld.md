@@ -342,3 +342,14 @@ The security code at `$200-$783` is Sega's and is not part of this tool: `[optio
 `.bin` of track 1), from which `$200-$783` of the first sector is taken. Without it the area is zeros and a note says so: the BIOS then does not boot the disc (checked 2026-11-27 with the US BIOS 2.00 in
 retroclawd: with the code from a US disc the initial program runs, without it the BIOS stays in its menu). The entry offset and work RAM size fields of the header are written as 0 `[H?]`. The ISO 9660 volume reads back in 7-Zip. Not done: audio tracks, CD-ROM XA sectors, a `.cue` or CHD
 (`rcchd createcd` makes a CHD from a cue sheet), subdirectories.
+
+## 32X (`machine = "sega32x"`)
+
+A cartridge image, `.32x` or `.bin`. A source with a `.cpu sh2` line is for the SH-2s (all of them are assembled together), the others are the 68000's. Every piece stands at the address its processor sees (`.org`, or `at` for a `bin`):
+`$880800-$8FFFFF` is the 68000's view of the cartridge, `$02000000-$023FFFFF` the SH-2s', and what stands in the SDRAM (`$06000000-$0603FFFF`) is put behind the rest and copied there by the 32X at the start.
+The 68000 starts at `$880800`; the SH-2s at the labels `master` and `slave`, with the vectors at `master_vbr` and `slave_vbr` (default the start of the SDRAM piece).
+
+The target writes the first 2 KB: the vectors, a jump per exception at `$200` to the labels `vint`, `hint`, `ext`, `bus_error` ... (`error`, or a loop, without one), the Mega Drive header (`[options] title serial copyright region devices stack size`),
+the 32X header at `$3C0` and the checksum. `$3F0-$7FF` is Sega's initial program with the security code, the same in every cartridge, and is not part of this tool: `[options] security = "file"` names a cartridge image of your own (or
+the 1040 bytes). Without it the area is zeros, a note says so, and the cartridge does not start. Checked 2026-12-24: the project of `rcb new --machine sega32x` with a cartridge's initial program turns the screen red in PicoDrive 2.05.
+Not done: objects (`src`, `obj`) for either processor, SH-2 code in the frame buffer, a 32X program on a Mega-CD disc.

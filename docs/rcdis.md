@@ -2,7 +2,7 @@
 
 ```
 rcdis [options] <file>
-  -c, --cpu <6502|z80|huc6280|65816|spc700|68000|68008|68010|68020|68030|68040>   required
+  -c, --cpu <6502|z80|huc6280|65816|spc700|sh2|68000|68008|68010|68020|68030|68040>   required
       --org <addr>            address of the first byte (raw files; a .prg brings its own)
       --prg                   the first two bytes are the load address (implied by a .prg extension)
       --skip <n>, --length <n>   use part of the file
@@ -35,6 +35,11 @@ writes `.byte` where the assembler could not reproduce an encoding (the six impl
 `rcdis --cpu spc700 --org 0x0200 file.bin` works like the 6502 (linear, or `--entry` flow mode). `rcdis --cpu 65816 --org 0x808000 [--m16] [--x16] file.bin` is a linear sweep with
 24-bit addresses that follows `REP` and `SEP` (the starting widths are the options); branch, jump and call targets inside the image get `L_XXXXXX` labels; every instruction is
 assembled again before it is trusted, and one that would not come back identical is written as `.byte`. `--entry`, `--follow`, `--data` and `--symbols` are not available for the 65816 yet.
+
+## SH-2
+
+`rcdis --cpu sh2 --org 0x06000000 file.bin` is a linear sweep with 32-bit addresses. What a `mov.w label,rn` or `mov.l label,rn` before it loads is written as `.word` or `.long`; branch targets and constants get `L_XXXXXXXX`
+labels. Every instruction is assembled again before it is trusted; one that would not come back identical is a `.word`. `--entry`, `--follow`, `--data` and `--symbols` are not available.
 
 ## The 68000 family
 

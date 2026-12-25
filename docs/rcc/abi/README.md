@@ -9,4 +9,5 @@ is signed off, and no backend exists (`docs/rcc-architecture-review.md`, Parts 8
 | `abi-huc6280.md` | HuC6280 | PC Engine, PC Engine CD | 2 |
 | `abi-6502.md` | 6502 / 8502 | NES, C64, VIC-20, C128, Atari 8-bit | 3 (NES) |
 | `abi-65816.md` | 65C816 | SNES | 4 |
+| `abi-sh2.md` | SH-2 | 32X (the two SH-2s; its 68000 uses `abi-68000.md`) | not in the review |
 | `abi-z80.md` | Z80 | ZX81, Spectrum, CPC | not in the review |
