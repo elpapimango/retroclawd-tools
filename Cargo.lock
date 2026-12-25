@@ -622,6 +622,7 @@ dependencies = [
  "rc-d81",
  "rc-dsk",
  "rc-g64",
+ "rc-x68k",
  "rcasm",
 ]
 

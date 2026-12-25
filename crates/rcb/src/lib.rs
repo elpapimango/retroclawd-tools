@@ -79,7 +79,7 @@ pub fn machines() -> Vec<MachineEntry> {
         (Machine::Nes, Some("nintendo-nes")),
         (Machine::Snes, Some("nintendo-snes")),
         (Machine::Amiga, Some("amiga-500")),
-        (Machine::X68000, None),
+        (Machine::X68000, Some("sharp-x68000")),
         (Machine::Sms, Some("sega-master-system")),
         (Machine::GameGear, Some("sega-game-gear")),
     ]
@@ -289,9 +289,15 @@ impl Project {
                     .and_then(|e| e.to_str())
                     .unwrap_or("")
                     .to_ascii_lowercase();
+                if self.machine == Machine::X68000 && ext == "x" {
+                    return Err(
+                        "a .x program is loaded by Human68k: build a floppy instead (output = \"NAME.xdf\", and options.ipl to start it), or put it on a system disk with rcdisk"
+                            .to_string(),
+                    );
+                }
                 let flag = match ext.as_str() {
                     "tap" | "tzx" => "--tape",
-                    "dsk" | "d64" | "d71" | "d81" | "adf" | "st" => "--disk",
+                    "dsk" | "d64" | "d71" | "d81" | "adf" | "st" | "xdf" | "dim" => "--disk",
                     "p" | "p81" => "--snapshot",
                     "iso" | "cue" | "chd" => "--disc",
                     "prg" | "xex" => "--program",

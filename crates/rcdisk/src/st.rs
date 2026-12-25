@@ -10,6 +10,9 @@
 //!   720 and `$F8` single sided. The executable boot sector (p.179): the 256 big-endian words sum to `$1234`, the
 //!   program starts at offset 30.
 //!
+//! The X68000's Human68k disks ([`crate::x68k`]) are the same file system with 1024-byte sectors, their own boot sector and longer
+//! names, and share this code.
+//!
 //! Every image is untrusted: chains are walked at most cluster-count steps, and a chain that loops, leaves the disk,
 //! hits a free or bad cluster, or ends before the file's size is an error.
 
@@ -21,6 +24,7 @@ const EOC: u16 = 0xFFF;
 const FREE_ENTRY: u8 = 0xE5;
 const ATTR_VOLUME_ID: u8 = 0x08;
 const ATTR_DIRECTORY: u8 = 0x10;
+const ATTR_ARCHIVE: u8 = 0x20;
 /// Bytes not allowed in a short name (Microsoft, `DIR_Name`).
 const ILLEGAL: &[u8] = &[
     0x22, 0x2A, 0x2B, 0x2C, 0x2E, 0x2F, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x5B, 0x5C, 0x5D, 0x7C,
@@ -30,31 +34,46 @@ const BOOT_CODE: usize = 30;
 
 /// The BPB fields this adapter uses.
 #[derive(Clone, Copy, Debug)]
-struct Layout {
-    spc: usize,
-    reserved: usize,
-    fats: usize,
-    root_entries: usize,
-    total: usize,
-    spf: usize,
-    media: u8,
+pub(crate) struct Layout {
+    /// Bytes of a sector.
+    pub(crate) sector: usize,
+    pub(crate) spc: usize,
+    pub(crate) reserved: usize,
+    pub(crate) fats: usize,
+    pub(crate) root_entries: usize,
+    pub(crate) total: usize,
+    pub(crate) spf: usize,
+    pub(crate) media: u8,
 }
 
 impl Layout {
     fn fat_start(&self, n: usize) -> usize {
-        (self.reserved + n * self.spf) * SECTOR
+        (self.reserved + n * self.spf) * self.sector
     }
     fn root_start(&self) -> usize {
-        (self.reserved + self.fats * self.spf) * SECTOR
+        (self.reserved + self.fats * self.spf) * self.sector
     }
     fn data_sector(&self) -> usize {
-        self.reserved + self.fats * self.spf + (self.root_entries * ENTRY).div_ceil(SECTOR)
+        self.reserved + self.fats * self.spf + (self.root_entries * ENTRY).div_ceil(self.sector)
     }
     fn clusters(&self) -> usize {
         (self.total.saturating_sub(self.data_sector())) / self.spc
     }
     fn cluster_bytes(&self) -> usize {
-        self.spc * SECTOR
+        self.spc * self.sector
+    }
+    /// Whether the numbers describe a FAT12 disk of `bytes` bytes that this code can walk.
+    pub(crate) fn plausible(&self, bytes: usize) -> bool {
+        self.spc > 0
+            && self.reserved > 0
+            && self.fats > 0
+            && self.spf > 0
+            && self.root_entries > 0
+            && self.total * self.sector == bytes
+            && self.data_sector() < self.total
+            && self.clusters() < 4085
+            // the FATs must hold an entry for every cluster
+            && self.spf * self.sector * 2 >= (self.clusters() + 2) * 3
     }
 }
 
@@ -62,9 +81,11 @@ pub struct StDisk {
     bytes: Vec<u8>,
     layout: Layout,
     format: &'static str,
+    /// A Human68k disk: a name has ten more characters, in bytes 12 to 21 of its entry.
+    human: bool,
 }
 
-fn le16(b: &[u8], at: usize) -> usize {
+pub(crate) fn le16(b: &[u8], at: usize) -> usize {
     u16::from_le_bytes([b[at], b[at + 1]]) as usize
 }
 
@@ -76,6 +97,7 @@ fn parse_layout(b: &[u8]) -> Result<Layout, String> {
         ));
     }
     let l = Layout {
+        sector: SECTOR,
         spc: b[13] as usize,
         reserved: le16(b, 14),
         fats: b[16] as usize,
@@ -84,18 +106,7 @@ fn parse_layout(b: &[u8]) -> Result<Layout, String> {
         spf: le16(b, 22),
         media: b[21],
     };
-    let plausible = le16(b, 11) == SECTOR
-        && l.spc > 0
-        && l.reserved > 0
-        && l.fats > 0
-        && l.spf > 0
-        && l.root_entries > 0
-        && l.total * SECTOR == b.len()
-        && l.data_sector() < l.total
-        && l.clusters() < 4085
-        // The FATs must hold an entry for every cluster.
-        && l.spf * SECTOR * 2 >= (l.clusters() + 2) * 3;
-    if !plausible {
+    if le16(b, 11) != SECTOR || !l.plausible(b.len()) {
         return Err(format!(
             "no usable FAT12 boot sector (bytes/sector {}, total sectors {}, file {} bytes)",
             le16(b, 11),
@@ -138,6 +149,8 @@ fn display_name(raw: &[u8]) -> String {
 struct Entry {
     slot: usize,
     raw: [u8; 11],
+    /// The rest of a Human68k name, spaces or zeros when there is none.
+    more: [u8; 10],
     start: usize,
     size: usize,
 }
@@ -149,7 +162,40 @@ impl StDisk {
             bytes,
             layout,
             format,
+            human: false,
         })
+    }
+
+    /// A Human68k disk whose `layout` was found [`Layout::plausible`].
+    pub(crate) fn human68k(bytes: Vec<u8>, layout: Layout, format: &'static str) -> Self {
+        Self {
+            bytes,
+            layout,
+            format,
+            human: true,
+        }
+    }
+
+    /// Marks the FAT of a disk without files.
+    pub(crate) fn start_fat(&mut self) {
+        // FAT[0]: the media byte with the other bits set; FAT[1]: an end-of-chain mark.
+        self.set_fat(0, 0xF00 | u16::from(self.layout.media));
+        self.set_fat(1, EOC);
+    }
+
+    fn name_of(&self, e: &Entry) -> String {
+        if !self.human || matches!(e.more[0], 0 | b' ') {
+            return display_name(&e.raw);
+        }
+        let more = e.more.split(|&c| c == 0).next().unwrap_or(&[]);
+        let base = [&e.raw[..8], more].concat();
+        let base = String::from_utf8_lossy(&base).trim_end().to_string();
+        let ext = String::from_utf8_lossy(&e.raw[8..]).trim_end().to_string();
+        if ext.is_empty() {
+            base
+        } else {
+            format!("{base}.{ext}")
+        }
     }
 
     fn fat(&self, n: usize) -> u16 {
@@ -187,9 +233,12 @@ impl StDisk {
             }
             let mut raw = [0u8; 11];
             raw.copy_from_slice(&e[..11]);
+            let mut more = [0u8; 10];
+            more.copy_from_slice(&e[12..22]);
             out.push(Entry {
                 slot,
                 raw,
+                more,
                 start: le16(e, 26),
                 size: u32::from_le_bytes([e[28], e[29], e[30], e[31]]) as usize,
             });
@@ -199,7 +248,7 @@ impl StDisk {
 
     /// The clusters of a file, checked against the disk and the file's size.
     fn chain(&self, e: &Entry) -> Result<Vec<usize>, String> {
-        let name = display_name(&e.raw);
+        let name = self.name_of(e);
         let needed = e.size.div_ceil(self.layout.cluster_bytes());
         let max = self.layout.clusters() + 1;
         let mut out = Vec::new();
@@ -239,7 +288,7 @@ impl StDisk {
     }
 
     fn cluster_offset(&self, n: usize) -> usize {
-        (self.layout.data_sector() + (n - 2) * self.layout.spc) * SECTOR
+        (self.layout.data_sector() + (n - 2) * self.layout.spc) * self.layout.sector
     }
 
     fn free_clusters(&self) -> Vec<usize> {
@@ -251,7 +300,7 @@ impl StDisk {
     fn find(&self, pattern: &str) -> Vec<Entry> {
         self.entries()
             .into_iter()
-            .filter(|e| crate::cpm::glob(pattern, &display_name(&e.raw)))
+            .filter(|e| crate::cpm::glob(pattern, &self.name_of(e)))
             .collect()
     }
 
@@ -276,7 +325,12 @@ impl Disk for StDisk {
 
     fn description(&self) -> String {
         format!(
-            "Atari ST FAT12, {} sectors, {} clusters of {} bytes",
+            "{} FAT12, {} sectors, {} clusters of {} bytes",
+            if self.human {
+                "X68000 Human68k"
+            } else {
+                "Atari ST"
+            },
             self.layout.total,
             self.layout.clusters(),
             self.layout.cluster_bytes()
@@ -295,7 +349,13 @@ impl Disk for StDisk {
             ("free clusters".into(), self.free_blocks().to_string()),
             (
                 "bootable".into(),
-                (boot_sum(&self.bytes) == 0x1234).to_string(),
+                if self.human {
+                    // the IPL ROM starts a first sector that begins with BRA.S (retroclawd, fact R4)
+                    self.bytes[0] == 0x60
+                } else {
+                    boot_sum(&self.bytes) == 0x1234
+                }
+                .to_string(),
             ),
         ]
     }
@@ -304,7 +364,7 @@ impl Disk for StDisk {
         self.entries()
             .iter()
             .map(|e| FileRow {
-                name: display_name(&e.raw),
+                name: self.name_of(e),
                 name_hex: e.raw.iter().map(|b| format!("{b:02x}")).collect(),
                 kind: String::new(),
                 blocks: e.size.div_ceil(self.layout.cluster_bytes()) as u32,
@@ -334,7 +394,7 @@ impl Disk for StDisk {
                     data.extend_from_slice(&self.bytes[at..at + self.layout.cluster_bytes()]);
                 }
                 data.truncate(e.size);
-                let name = display_name(&e.raw);
+                let name = self.name_of(e);
                 Ok(Extracted {
                     file_name: name.clone(),
                     name,
@@ -352,7 +412,7 @@ impl Disk for StDisk {
         });
         let raw = short_name(&wanted)?;
         let name = display_name(&raw);
-        if let Some(old) = self.entries().into_iter().find(|e| e.raw == raw) {
+        if let Some(old) = self.entries().into_iter().find(|e| self.name_of(e) == name) {
             if !opts.replace {
                 return Err(format!("{name} is already on the disk (use --replace)"));
             }
@@ -388,6 +448,9 @@ impl Disk for StDisk {
         let e = root + slot * ENTRY;
         self.bytes[e..e + ENTRY].fill(0);
         self.bytes[e..e + 11].copy_from_slice(&raw);
+        if self.human {
+            self.bytes[e + 11] = ATTR_ARCHIVE;
+        }
         self.bytes[e + 26..e + 28]
             .copy_from_slice(&(clusters.first().copied().unwrap_or(0) as u16).to_le_bytes());
         self.bytes[e + 28..e + 32].copy_from_slice(&(data.len() as u32).to_le_bytes());
@@ -402,14 +465,18 @@ impl Disk for StDisk {
         let mut names = Vec::new();
         for e in found {
             self.free_entry(e.slot)?;
-            names.push(display_name(&e.raw));
+            names.push(self.name_of(&e));
         }
         Ok(names)
     }
 
     fn rename(&mut self, old: &str, new: &str) -> Result<(), String> {
         let raw = short_name(new)?;
-        if self.entries().iter().any(|e| e.raw == raw) {
+        if self
+            .entries()
+            .iter()
+            .any(|e| self.name_of(e) == display_name(&raw))
+        {
             return Err(format!("{} is already on the disk", display_name(&raw)));
         }
         let mut found = self.find(old);
@@ -419,6 +486,9 @@ impl Disk for StDisk {
         let e = found.remove(0);
         let at = self.layout.root_start() + e.slot * ENTRY;
         self.bytes[at..at + 11].copy_from_slice(&raw);
+        if self.human {
+            self.bytes[at + 12..at + 22].fill(0);
+        }
         Ok(())
     }
 
@@ -433,10 +503,10 @@ impl Disk for StDisk {
             match self.chain(&e) {
                 Ok(chain) => {
                     for n in chain {
-                        if let Some(other) = owner.insert(n, display_name(&e.raw)) {
+                        if let Some(other) = owner.insert(n, self.name_of(&e)) {
                             c.errors.push(format!(
                                 "cluster {n} belongs to {other} and {}",
-                                display_name(&e.raw)
+                                self.name_of(&e)
                             ));
                         }
                     }
@@ -448,7 +518,11 @@ impl Disk for StDisk {
     }
 
     fn to_bytes(&self) -> Vec<u8> {
-        self.bytes.clone()
+        if self.format == "dim" {
+            crate::x68k::packed(&self.bytes)
+        } else {
+            self.bytes.clone()
+        }
     }
 
     fn label(&self) -> (String, String) {
@@ -459,7 +533,7 @@ impl Disk for StDisk {
         let mut files = Vec::new();
         let mut skipped = Vec::new();
         for e in self.entries() {
-            let name = display_name(&e.raw);
+            let name = self.name_of(&e);
             match self.read(&name, &ReadOptions::default()) {
                 Ok(mut x) => files.push(Exported {
                     name,
@@ -529,8 +603,6 @@ pub fn create(format: &str) -> Result<Box<dyn Disk>, String> {
     put(&mut b, 24, 9);
     put(&mut b, 26, sides as u16);
     let mut disk = StDisk::new(b, format)?;
-    // FAT[0]: the media byte with the other bits set; FAT[1]: an end-of-chain mark.
-    disk.set_fat(0, 0xF00 | media as u16);
-    disk.set_fat(1, EOC);
+    disk.start_fat();
     Ok(Box::new(disk))
 }

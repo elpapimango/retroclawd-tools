@@ -1,6 +1,6 @@
 //! A Human68k floppy (2HD, `.xdf`: 77 cylinders, 2 heads, 8 sectors of 1024 bytes) with a FAT12 filesystem.
 //!
-//! Layout `[H?]` (written from memory of the format, not checked against a Human68k machine): sector 0 is the boot sector (an
+//! Layout (the same as on 23 disks read 2026-12-24, and Human68k 3.01 runs a program from such a disk): sector 0 is the boot sector (an
 //! IPL, or zeros with the BPB), then two FATs of 2 sectors, a root directory of 192 entries (6 sectors) and the data area with
 //! one sector per cluster, cluster 2 first. The BPB in the boot sector is big endian (bytes per sector at `$12`, sectors per
 //! cluster `$14`, FATs `$15`, reserved sectors `$16`, root entries `$18`, total sectors `$1A`, media `$1C`, sectors per FAT
