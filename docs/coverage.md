@@ -5,8 +5,7 @@ followed by the file that proves it. For *missing* and *not applicable* cells th
 tool document that says why; the decision is one line in `docs/decisions/`. `crates/rc-common/tests/coverage.rs`
 checks that every cell has a status and that every cited file exists.
 
-Machines are every id of `rcd --list-machine` (retroclawd, 2026-12-24) plus the X68000, which the layouts know and the emulator
-does not have. `Input` is about the emulator: whether every control of the machine is on a key or a gamepad button without
+Machines are every id of `rcd --list-machine` (retroclawd, 2026-12-24; the X68000s on its branch `x68000-156`). `Input` is about the emulator: whether every control of the machine is on a key or a gamepad button without
 configuration (`docs/input-mapping.md`).
 CPU columns: 6502 family, Z80, HuC6280, 65C816 and 68000 are assembled and disassembled by `rcasm` / `rcdis`.
 
@@ -34,7 +33,7 @@ CPU columns: 6502 family, Z80, HuC6280, 65C816 and 68000 are assembled and disas
 | **snk-neo-geo** — media: zip sets of region files | supported `crates/rcb/src/templates.rs` | supported `crates/rcasm/src/m68k.rs`, `crates/rcdis/src/m68k.rs` | supported `crates/rcld/src/neogeo.rs` | missing `docs/decisions/neogeo.md` | not applicable `docs/rcdisk.md` | not applicable `docs/rctape.md` | not applicable `docs/rcsnap.md` | not applicable `docs/decisions/neogeo.md` | not started `docs/rcc/abi/abi-68000.md` | supported `docs/input-mapping.md` |
 | **nintendo-nes** — media: `.nes` | supported `crates/rcb/src/templates.rs` | supported `crates/rcasm/src/cpu.rs`, `crates/rcdis/src/lib.rs` | supported `crates/rcld/src/nes.rs` | supported `crates/rcasset/src/lib.rs` | not applicable `docs/rcdisk.md` | not applicable `docs/rctape.md` | not applicable `docs/decisions/nes.md` | supported `crates/rcrom/src/nes.rs` | not started `docs/rcc/abi/abi-6502.md` | supported `docs/input-mapping.md` |
 | **nintendo-snes** — media: `.sfc` | supported `crates/rcb/src/templates.rs` | supported `crates/rcasm/src/w65816.rs`, `crates/rcdis/src/w65816.rs` | supported `crates/rcld/src/snes.rs` | supported `crates/rcasset/src/lib.rs` | not applicable `docs/rcdisk.md` | not applicable `docs/rctape.md` | not applicable `docs/decisions/snes.md` | supported `crates/rcrom/src/snes.rs` | not started `docs/rcc/abi/abi-65816.md` | supported `docs/input-mapping.md` |
-| **x68000 (no emulator machine)** — media: `.x` and floppy; recorded in `docs/decisions/x68000.md` | supported `crates/rcb/src/templates.rs` | supported `crates/rcasm/src/m68k.rs`, `crates/rcdis/src/m68k.rs` | supported `crates/rcld/src/x68000.rs` | missing `docs/decisions/x68000.md` | missing `docs/decisions/x68000.md` | not applicable `docs/rctape.md` | not applicable `docs/rcsnap.md` | not applicable `docs/rcrom.md` | not started `docs/rcc/abi/abi-68000.md` | not applicable `docs/decisions/x68000.md` |
+| **sharp-x68000, sharp-x68030** — media: `.xdf` `.dim` `.d88`; `.x` programs go on a floppy | supported `crates/rcb/src/templates.rs` | supported `crates/rcasm/src/m68k.rs`, `crates/rcdis/src/m68k.rs` | supported `crates/rcld/src/x68000.rs` | missing `docs/decisions/x68000.md` | supported `crates/rcdisk/src/x68k.rs` | not applicable `docs/rctape.md` | not applicable `docs/rcsnap.md` | not applicable `docs/rcrom.md` | not started `docs/rcc/abi/abi-68000.md` | supported `docs/input-mapping.md` |
 
 ## Reading the matrix
 

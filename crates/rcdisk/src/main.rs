@@ -251,7 +251,7 @@ fn open_image(path: &Path) -> Result<Box<dyn Disk>, String> {
     rcdisk::open(&path.to_string_lossy(), &bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// `.adf` to `.adz` or back, byte for byte: `None` when the input is not an Amiga disk or the format is not the other kind.
+/// `.adf` to `.adz` or `.xdf` to `.dim`, or back, byte for byte: `None` when the input and the format are not such a pair.
 fn pack_or_unpack(input: &Path, format: &str) -> Result<Option<Vec<u8>>, String> {
     let from = input
         .extension()
@@ -259,6 +259,11 @@ fn pack_or_unpack(input: &Path, format: &str) -> Result<Option<Vec<u8>>, String>
         .map(str::to_ascii_lowercase);
     let bytes = match (from.as_deref(), format) {
         (Some("adf"), "adz") | (Some("adz"), "adf") => read_image(input)?,
+        (Some(from @ "xdf"), "dim") | (Some(from @ "dim"), "xdf") => {
+            return rcdisk::x68k::repack(from, format, &read_image(input)?)
+                .map_err(|e| format!("{}: {e}", input.display()))
+                .map(Some);
+        }
         _ => return Ok(None),
     };
     let disk =
@@ -287,7 +292,7 @@ fn format_for(path: &Path, given: &Option<String>) -> Result<String, String> {
     {
         Some(e)
             if [
-                "d64", "x64", "d71", "d81", "g64", "atr", "msa", "adf", "adz",
+                "d64", "x64", "d71", "d81", "g64", "atr", "msa", "adf", "adz", "xdf", "dim",
             ]
             .contains(&e.as_str()) =>
         {
@@ -296,7 +301,7 @@ fn format_for(path: &Path, given: &Option<String>) -> Result<String, String> {
         Some(e) if e == "dsk" || e == "edsk" => Ok("dsk".to_string()),
         Some(e) if e == "st" => Ok("st".to_string()),
         _ => Err(format!(
-            "cannot tell the format from \"{}\"; name it .d64/.x64/.d71/.d81/.dsk/.st/.msa/.adf/.adz/.atr or give --format (see `rcdisk formats`)",
+            "cannot tell the format from \"{}\"; name it .d64/.x64/.d71/.d81/.dsk/.st/.msa/.adf/.adz/.xdf/.dim/.atr or give --format (see `rcdisk formats`)",
             path.display()
         )),
     }
@@ -526,8 +531,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     .pretty(),
                 );
             } else {
-                let plain = matches!(disk.format().as_str(), "dsk" | "msa" | "adf" | "adz")
-                    || disk.format().starts_with("st");
+                let plain = matches!(
+                    disk.format().as_str(),
+                    "dsk" | "msa" | "adf" | "adz" | "xdf" | "dim"
+                ) || disk.format().starts_with("st");
                 if plain {
                     // CP/M: name, size, type and what the header says.
                     for f in disk.files() {

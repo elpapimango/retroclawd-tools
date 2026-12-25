@@ -26,7 +26,7 @@ output = "build/hello.pce"  # default build/<name>.<the machine's usual extensio
 ```
 
 `[run] args = ["pcengine", "--rom", "{output}"]` replaces the emulator arguments `rcb run` guesses (`{output}` is the image); `RCB_EMULATOR=program` replaces `rcd`/`rcdd`.
-A machine the emulator does not have yet (X68000) builds, but `rcb run` says so unless `[run]` is given. `rcb new` makes a skeleton for each machine that builds as it is
+An X68000 `.x` program is loaded by Human68k, so `rcb run` wants an `.xdf` (`output = "build/NAME.xdf"`, with `[options] ipl` to start it) unless `[run]` is given. `rcb new` makes a skeleton for each machine that builds as it is
 and shows that it runs in the smallest way the machine allows (a border or background colour, a line of text), with the vectors and header the machine needs. The 68000 ones follow the
 Chibi Akumas lessons (chibiakumas.com): the Mega Drive turns the screen red, the Atari ST prints a line and waits for a key, the Neo Geo turns its backdrop red once `[options] security` gives it SNK's
 security code (see rcld's Neo Geo section; without it the BIOS shows its crosshatch), and the Mega-CD's initial program turns the backdrop behind the BIOS's licence screen red once

@@ -14,6 +14,7 @@ pub mod cpm;
 pub mod hd;
 pub mod msa;
 pub mod st;
+pub mod x68k;
 
 /// One file in a directory listing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -135,6 +136,7 @@ pub const FORMATS: &[(&str, &str)] = &[
     ("adf-ofs", "Amiga, 880 KB, OFS"),
     ("adf-boot", "Amiga, 880 KB, FFS with the standard boot code"),
     ("adz", "Amiga .adf packed with gzip, FFS"),
+    ("xdf", "Sharp X68000 2HD, 1232 KB (Human68k FAT12)"),
 ];
 
 /// Which format a file is, from its name and, failing that, its size and magic.
@@ -156,6 +158,8 @@ pub fn sniff(name: &str, bytes: &[u8]) -> Result<&'static str, String> {
         Some("msa") => return Ok("msa"),
         Some("adf") => return Ok("adf"),
         Some("adz") => return Ok("adz"),
+        Some("xdf") => return Ok("xdf"),
+        Some("dim") => return Ok("dim"),
         _ => {}
     }
     if msa::is_msa(bytes) {
@@ -184,7 +188,7 @@ pub fn sniff(name: &str, bytes: &[u8]) -> Result<&'static str, String> {
         349696 | 351062 => Ok("d71"),
         819200 | 822400 => Ok("d81"),
         n => Err(format!(
-            "cannot tell what kind of disk image {name} is ({n} bytes); name it .d64, .d71, .d81, .x64, .g64, .dsk, .st, .msa, .adf, .adz or .atr"
+            "cannot tell what kind of disk image {name} is ({n} bytes); name it .d64, .d71, .d81, .x64, .g64, .dsk, .st, .msa, .adf, .adz, .xdf, .dim or .atr"
         )),
     }
 }
@@ -199,6 +203,7 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Box<dyn Disk>, String> {
         "st" => st::open(bytes),
         "msa" => msa::open(bytes),
         "adf" | "adz" => adf::open(bytes),
+        format @ ("xdf" | "dim") => x68k::open(format, bytes),
         format => cbm::open(format, bytes),
     }
 }
@@ -211,6 +216,10 @@ pub fn create(format: &str, name: Option<&str>, id: Option<&str>) -> Result<Box<
         st::create(format)
     } else if format.starts_with("adf") || format == "adz" {
         adf::create(format, name)
+    } else if format == "xdf" {
+        x68k::create()
+    } else if format == "dim" {
+        Err("a .dim is made by converting an .xdf: rcdisk convert disk.xdf disk.dim".to_string())
     } else if format == "msa" {
         Err("an .msa is made by converting a .st: rcdisk convert disk.st disk.msa".to_string())
     } else {
@@ -255,6 +264,8 @@ pub fn convert(source: &dyn Disk, format: &str) -> Result<(Box<dyn Disk>, Vec<St
             || f == "adz"
             || f.starts_with("st")
             || f == "msa"
+            || f == "xdf"
+            || f == "dim"
     };
     let cbm_to_cbm = !foreign(format) && !foreign(&source.format());
     if cbm_to_cbm {
