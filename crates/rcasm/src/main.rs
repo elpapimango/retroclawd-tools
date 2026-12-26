@@ -18,7 +18,7 @@ struct Cli {
     /// The source file.
     source: PathBuf,
 
-    /// CPU: 6502 (also 6510, 8502), z80, huc6280, 65816, spc700, sh2 or 68000, 68008, 68010, 68020, 68030, 68040. A `.cpu` directive in the source can say it instead.
+    /// CPU: 6502 (also 6507, 6510, 8502), 65sc02 (Atari Lynx), z80, huc6280, 65816, spc700, sh2 or 68000, 68008, 68010, 68020, 68030, 68040. A `.cpu` directive in the source can say it instead.
     #[arg(long, short = 'c')]
     cpu: Option<String>,
 

@@ -1,0 +1,27 @@
+; Atari 2600: TIA and RIOT registers (Stella Programmer's Guide, Steve Wright, 1979).
+VSYNC   = $00
+VBLANK  = $01
+WSYNC   = $02
+NUSIZ0  = $04
+NUSIZ1  = $05
+COLUP0  = $06
+COLUP1  = $07
+COLUPF  = $08
+COLUBK  = $09
+CTRLPF  = $0A
+PF0     = $0D
+PF1     = $0E
+PF2     = $0F
+RESP0   = $10
+RESP1   = $11
+AUDC0   = $15
+AUDF0   = $17
+AUDV0   = $19
+GRP0    = $1B
+GRP1    = $1C
+HMOVE   = $2A
+INPT4   = $3C
+SWCHA   = $0280
+SWCHB   = $0282
+INTIM   = $0284
+TIM64T  = $0296

@@ -18,6 +18,8 @@ pub enum Cpu {
     Mos6502,
     Z80,
     Huc6280,
+    /// The CMOS 6502 of the Atari Lynx.
+    Sc02,
     W65816,
     Spc700,
     Sh2,
@@ -26,7 +28,8 @@ pub enum Cpu {
 impl Cpu {
     pub fn parse(name: &str) -> Option<Cpu> {
         match name.trim().to_ascii_lowercase().as_str() {
-            "6502" | "6510" | "8502" | "mos6502" | "nmos6502" => Some(Cpu::Mos6502),
+            "6502" | "6507" | "6510" | "8502" | "mos6502" | "nmos6502" => Some(Cpu::Mos6502),
+            "65sc02" | "lynx" => Some(Cpu::Sc02),
             "z80" | "z-80" | "zilog-z80" => Some(Cpu::Z80),
             "huc6280" | "pce" | "pcengine" | "turbografx" => Some(Cpu::Huc6280),
             "65816" | "65c816" | "w65c816" | "wdc65816" | "snes" => Some(Cpu::W65816),
@@ -56,6 +59,7 @@ impl Cpu {
             Cpu::Mos6502 => "6502",
             Cpu::Z80 => "z80",
             Cpu::Huc6280 => "huc6280",
+            Cpu::Sc02 => "65sc02",
             Cpu::W65816 => "65816",
             Cpu::Spc700 => "spc700",
             Cpu::Sh2 => "sh2",
@@ -69,6 +73,7 @@ impl Cpu {
             Cpu::Mos6502 => mos_mnemonics().contains(upper.as_str()),
             Cpu::Z80 => z80_mnemonics().contains(upper.as_str()),
             Cpu::Huc6280 => crate::huc6280::is_mnemonic(&upper),
+            Cpu::Sc02 => crate::cmos::is_mnemonic(&upper),
             Cpu::W65816 => crate::w65816::is_mnemonic(&upper),
             Cpu::Spc700 => crate::spc700::is_mnemonic(&upper),
             Cpu::Sh2 => crate::sh2::is_mnemonic(&upper),
@@ -127,6 +132,7 @@ pub fn encode(cpu: Cpu, mnemonic: &str, operand: &str, site: &Site) -> Result<En
         Cpu::Mos6502 => encode_6502(mnemonic, operand, site),
         Cpu::Z80 => encode_z80(mnemonic, operand, site),
         Cpu::Huc6280 => crate::huc6280::encode(mnemonic, operand, site),
+        Cpu::Sc02 => crate::cmos::encode(mnemonic, operand, site),
         Cpu::W65816 => crate::w65816::encode(mnemonic, operand, site),
         Cpu::Spc700 => crate::spc700::encode(mnemonic, operand, site),
         Cpu::Sh2 => crate::sh2::encode(mnemonic, operand, site),

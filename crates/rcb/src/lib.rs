@@ -52,6 +52,10 @@ pub fn default_extension(m: Machine) -> &'static str {
         Machine::Sega32x => "32x",
         Machine::Sms => "sms",
         Machine::GameGear => "gg",
+        Machine::Atari2600 => "a26",
+        Machine::Atari5200 => "a52",
+        Machine::Atari7800 => "a78",
+        Machine::Lynx => "o",
         Machine::Generic => "bin",
     }
 }
@@ -67,6 +71,10 @@ pub fn machines() -> Vec<MachineEntry> {
         (Machine::C128, Some("c128")),
         (Machine::Zx81, Some("zx81")),
         (Machine::Atari, Some("atari-800xl")),
+        (Machine::Atari2600, Some("atari-2600")),
+        (Machine::Atari5200, Some("atari-5200")),
+        (Machine::Atari7800, Some("atari-7800")),
+        (Machine::Lynx, Some("atari-lynx")),
         (Machine::Spectrum, Some("zx-spectrum")),
         (Machine::Cpc, Some("cpc6128")),
         (Machine::AtariSt, Some("atari-st")),
@@ -90,7 +98,11 @@ pub fn machines() -> Vec<MachineEntry> {
 pub fn is_console(machine: Machine) -> bool {
     matches!(
         machine,
-        Machine::PcEngine
+        Machine::Atari2600
+            | Machine::Atari5200
+            | Machine::Atari7800
+            | Machine::Lynx
+            | Machine::PcEngine
             | Machine::PcEngineCd
             | Machine::Genesis
             | Machine::NeoGeo

@@ -96,6 +96,7 @@ fn decode(cpu: Cpu, image: &[u8], at: usize, addr: u16) -> Option<Insn> {
         Cpu::Mos6502 => mos6502::disassemble::disassemble(window, addr),
         Cpu::Z80 => z80::disassemble::disassemble_at(window, addr),
         Cpu::Huc6280 => huc6280::disassemble::disassemble(window, addr),
+        Cpu::Sc02 => rcasm::cmos::disassemble(window, addr),
         Cpu::Spc700 => spc700::disassemble::disassemble(window, addr),
         // the 65816 has its own sweep (`w65816`): 24-bit addresses and the register widths
         // the SH-2 has 32-bit addresses and no sweep yet
@@ -109,7 +110,7 @@ fn decode(cpu: Cpu, image: &[u8], at: usize, addr: u16) -> Option<Insn> {
     let (flow, reference) = match cpu {
         Cpu::Mos6502 => flow_6502(&text),
         Cpu::Z80 => flow_z80(&text),
-        Cpu::Huc6280 => flow_huc6280(&text),
+        Cpu::Huc6280 | Cpu::Sc02 => flow_huc6280(&text),
         Cpu::Spc700 => flow_spc700(&text),
         Cpu::W65816 | Cpu::Sh2 => unreachable!("handled above"),
     };
@@ -538,7 +539,8 @@ fn symbolize(
                         // Only the 6502 says "absolute" by writing a small value with four digits;
                         // naming that value could shrink it to zero page.
                         let would_shrink =
-                            matches!(opts.cpu, Cpu::Mos6502 | Cpu::Huc6280) && v <= 0xFF;
+                            matches!(opts.cpu, Cpu::Mos6502 | Cpu::Huc6280 | Cpu::Sc02)
+                                && v <= 0xFF;
                         if would_shrink {
                             None
                         } else if let Some(n) = labels.get(&v) {
@@ -552,7 +554,9 @@ fn symbolize(
                             None
                         }
                     }
-                    2 if matches!(opts.cpu, Cpu::Mos6502 | Cpu::Huc6280) && !immediate => {
+                    2 if matches!(opts.cpu, Cpu::Mos6502 | Cpu::Huc6280 | Cpu::Sc02)
+                        && !immediate =>
+                    {
                         opts.symbols.name(v).map(|n| {
                             externals.insert(v, n.to_string());
                             n.to_string()

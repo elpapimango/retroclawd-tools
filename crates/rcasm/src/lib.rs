@@ -5,6 +5,7 @@
 //! can read, and a listing.
 
 mod asm;
+pub mod cmos;
 pub mod cpu;
 pub mod expr;
 mod huc6280;

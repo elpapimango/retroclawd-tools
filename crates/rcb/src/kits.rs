@@ -99,6 +99,26 @@ pub const ALL: &[Kit] = &[
         text: include_str!("../kits/x68000.inc"),
     },
     Kit {
+        machine: "atari-2600",
+        about: "TIA and RIOT registers",
+        text: include_str!("../kits/atari-2600.inc"),
+    },
+    Kit {
+        machine: "atari-5200",
+        about: "GTIA, POKEY, ANTIC registers",
+        text: include_str!("../kits/atari-5200.inc"),
+    },
+    Kit {
+        machine: "atari-7800",
+        about: "MARIA and RIOT registers",
+        text: include_str!("../kits/atari-7800.inc"),
+    },
+    Kit {
+        machine: "atari-lynx",
+        about: "Mikey and Suzy registers",
+        text: include_str!("../kits/atari-lynx.inc"),
+    },
+    Kit {
         machine: "sms",
         about: "VDP, PSG and pad ports, memory, colours",
         text: include_str!("../kits/sms.inc"),

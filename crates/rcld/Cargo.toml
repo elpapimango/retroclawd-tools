@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 atari-media.workspace = true
 rc-common = { path = "../rc-common", version = "0.6.9" }
+rcrom = { path = "../rcrom", version = "0.6.9" }
 rcasm = { path = "../rcasm", version = "0.6.9" }
 rcdisk = { path = "../rcdisk", version = "0.6.9" }
 rctape = { path = "../rctape", version = "0.6.9" }
