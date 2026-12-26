@@ -98,7 +98,7 @@ fn main() -> ExitCode {
     }
     let Some(cpu) = Cpu::parse(&cli.cpu) else {
         return fail(format!(
-            "unknown CPU \"{}\" (6502, z80, huc6280, 65816, spc700, sh2, 68000, 68008, 68010, 68020, 68030 or 68040)",
+            "unknown CPU \"{}\" (6502, 65sc02, z80, huc6280, 65816, spc700, sh2, 68000, 68008, 68010, 68020, 68030 or 68040)",
             cli.cpu
         ));
     };

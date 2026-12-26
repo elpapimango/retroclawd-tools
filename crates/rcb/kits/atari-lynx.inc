@@ -1,0 +1,19 @@
+; Atari Lynx: Mikey and Suzy registers (the Handy specification, monlynx.de/lynx/hardware.html).
+MAPCTL   = $FFF9
+TIM0BKUP = $FD00
+TIM0CTLA = $FD01
+TIM2BKUP = $FD08
+TIM2CTLA = $FD09
+AUD0VOL  = $FD20
+INTRST   = $FD80
+INTSET   = $FD81
+SERCTL   = $FD8C
+CPUSLEEP = $FD91
+DISPCTL  = $FD92
+PBKUP    = $FD93
+DISPADRL = $FD94
+DISPADRH = $FD95
+GREEN0   = $FDA0
+BLUERED0 = $FDB0
+JOYSTICK = $FCB0
+SWITCHES = $FCB1

@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Slot {
+pub(crate) enum Slot {
     /// An immediate byte or a zero-page byte.
     Byte,
     /// A 16-bit value, low byte first.
@@ -22,7 +22,7 @@ enum Slot {
 }
 
 #[derive(Debug)]
-struct Template {
+pub(crate) struct Template {
     opcode: u8,
     /// Slots in operand order with the byte index each fills.
     slots: Vec<(Slot, usize)>,
@@ -47,7 +47,8 @@ fn shape_of(text: &str) -> (String, Vec<(Slot, usize)>) {
     let (mnemonic, rest) = text.split_once(' ').unwrap_or((text, ""));
     let mut shape = String::from(mnemonic);
     let mut slots = Vec::new();
-    if rest.is_empty() {
+    // the accumulator is written "A" or not at all
+    if rest.is_empty() || rest == "A" {
         return (shape, slots);
     }
     shape.push(' ');
@@ -94,33 +95,35 @@ fn shape_of(text: &str) -> (String, Vec<(Slot, usize)>) {
     (shape, slots)
 }
 
-fn table() -> &'static HashMap<String, Template> {
-    static TABLE: OnceLock<HashMap<String, Template>> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        let mut table = HashMap::new();
-        for op in 0..=255u8 {
-            let bytes = [&[op][..], &FILL].concat();
-            let (text, len) = huc6280::disassemble::disassemble(&bytes, 0x8000);
-            if len == 0
-                || text.starts_with("???")
-                || text.starts_with("DB")
-                || text.starts_with(".DB")
-            {
-                continue;
-            }
-            let (shape, slots) = shape_of(&text);
-            table.entry(shape).or_insert(Template {
-                opcode: op,
-                slots,
-                len,
-            });
+pub(crate) type Table = HashMap<String, Template>;
+
+/// An encoding table, from a disassembler.
+pub(crate) fn build(disassemble: impl Fn(&[u8], u16) -> (String, usize)) -> Table {
+    let mut table = HashMap::new();
+    for op in 0..=255u8 {
+        let bytes = [&[op][..], &FILL].concat();
+        let (text, len) = disassemble(&bytes, 0x8000);
+        if len == 0 || text.starts_with("???") || text.starts_with("DB") || text.starts_with(".DB")
+        {
+            continue;
         }
-        // The undefined opcodes act as NOP and print as such; the documented one is $EA.
-        if let Some(t) = table.get_mut("NOP") {
-            t.opcode = 0xEA;
-        }
-        table
-    })
+        let (shape, slots) = shape_of(&text);
+        table.entry(shape).or_insert(Template {
+            opcode: op,
+            slots,
+            len,
+        });
+    }
+    // The undefined opcodes act as NOP and print as such; the documented one is $EA.
+    if let Some(t) = table.get_mut("NOP") {
+        t.opcode = 0xEA;
+    }
+    table
+}
+
+fn table() -> &'static Table {
+    static TABLE: OnceLock<Table> = OnceLock::new();
+    TABLE.get_or_init(|| build(huc6280::disassemble::disassemble))
 }
 
 fn mnemonics() -> &'static HashSet<String> {
@@ -147,10 +150,20 @@ struct Part {
 }
 
 pub fn encode(mnemonic: &str, operand: &str, site: &Site) -> Result<Encoded, String> {
-    let mn = mnemonic.to_ascii_uppercase();
-    if !is_mnemonic(&mn) {
+    if !is_mnemonic(mnemonic) {
         return Err(format!("unknown HuC6280 instruction \"{mnemonic}\""));
     }
+    encode_in(table(), mnemonic, operand, site)
+}
+
+/// Encodes one instruction of any CPU of the 65C02 family from its table.
+pub(crate) fn encode_in(
+    table: &Table,
+    mnemonic: &str,
+    operand: &str,
+    site: &Site,
+) -> Result<Encoded, String> {
+    let mn = mnemonic.to_ascii_uppercase();
     let ev = Eval::new(site);
     let op = operand.trim();
     // Shape template with `{}` where an address goes, and the written parts in order.
@@ -309,7 +322,7 @@ pub fn encode(mnemonic: &str, operand: &str, site: &Site) -> Result<Encoded, Str
     let mut found = None;
     for a in &attempts {
         let key = build(a);
-        if let Some(t) = table().get(&key) {
+        if let Some(t) = table.get(&key) {
             found = Some((key, t));
             break;
         }

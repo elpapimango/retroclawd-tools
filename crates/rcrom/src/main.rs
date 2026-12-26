@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 use rc_common::write_file;
-use rcrom::{md, pce};
+use rcrom::{atari, md, pce};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -8,11 +8,11 @@ use std::process::ExitCode;
 #[command(
     name = "rcrom",
     version,
-    about = "Look inside Mega Drive, PC Engine, Master System, NES and SNES ROM images, and fix Sega checksums",
-    long_about = "Look inside Mega Drive, PC Engine, Master System, NES and SNES ROM images, and fix Sega checksums.\n\n\
+    about = "Look inside Mega Drive, PC Engine, Master System, NES, SNES and Atari console ROM images, and fix Sega checksums",
+    long_about = "Look inside Mega Drive, PC Engine, Master System, NES, SNES and Atari console ROM images, and fix Sega checksums.\n\n\
         Mega Drive: the header (titles, serial, region, ranges, SRAM, checksum), the checksum repair and the Super Magic Drive \
         .smd interleave. PC Engine HuCards: size, banks, copier header, reset vector. Master System and Game Gear: the TMR SEGA header and its \
-        checksum.\n\n\
+        checksum. Atari 2600, 5200, 7800 (.a78) and Lynx (.lnx, BS93): what is in them, and adding or removing headers.\n\n\
         The kind of a file is decided by its content, then by its extension. Nothing overwrites an existing file without --force."
 )]
 struct Cli {
@@ -42,7 +42,23 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// PC Engine: remove a 512-byte copier header.
+    /// Atari 7800, Lynx: put a header in front of a ROM (.a78 or .lnx by the output's extension).
+    Wrap {
+        input: PathBuf,
+        output: PathBuf,
+        /// Copy the header of this file instead of making a new one.
+        #[arg(long)]
+        header_from: Option<PathBuf>,
+        /// The title of a new header.
+        #[arg(long, default_value = "")]
+        title: String,
+        /// .a78: mark the cartridge as PAL.
+        #[arg(long)]
+        pal: bool,
+        #[arg(long)]
+        force: bool,
+    },
+    /// Remove a header: PC Engine copier header, .a78 or .lnx.
     Strip {
         input: PathBuf,
         output: PathBuf,
@@ -74,6 +90,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 "nes" => rcrom::nes::info(&bytes)?,
                 "snes" => rcrom::snes::info(&bytes)?,
                 "sms" => rcrom::sms::info(&bytes),
+                "atari" => atari::info(&bytes, &ext(&file)),
                 _ => pce::info(&bytes),
             };
             let mut text = format!("{}\n", info.kind);
@@ -156,12 +173,58 @@ fn run(cli: Cli) -> Result<(), String> {
             ));
             Ok(())
         }
+        Command::Wrap {
+            input,
+            output,
+            header_from,
+            title,
+            pal,
+            force,
+        } => {
+            let rom = read(&input)?;
+            if atari::header_len(&rom) > 0 {
+                return Err("the input already has a header".to_string());
+            }
+            let mut out = match header_from {
+                Some(path) => {
+                    let donor = read(&path)?;
+                    let len = atari::header_len(&donor);
+                    if len == 0 {
+                        return Err(format!("{} has no .a78 or .lnx header", path.display()));
+                    }
+                    donor[..len].to_vec()
+                }
+                None => match ext(&output).as_str() {
+                    "a78" => atari::a78_header(&title, rom.len(), pal).to_vec(),
+                    "lnx" => atari::lnx_header(&title, rom.len())?.to_vec(),
+                    _ => return Err("the output ends in .a78 or .lnx".to_string()),
+                },
+            };
+            out.extend_from_slice(&rom);
+            write_file(&output, &out, force)?;
+            rc_common::out(&format!(
+                "wrote {} ({} bytes)\n",
+                output.display(),
+                out.len()
+            ));
+            Ok(())
+        }
         Command::Strip {
             input,
             output,
             force,
         } => {
             let bytes = read(&input)?;
+            let header = atari::header_len(&bytes);
+            if header > 0 {
+                write_file(&output, &bytes[header..], force)?;
+                rc_common::out(&format!(
+                    "wrote {} ({} bytes)\n",
+                    output.display(),
+                    bytes.len() - header
+                ));
+                return Ok(());
+            }
             if !pce::has_copier_header(&bytes) {
                 return Err(
                     "no 512-byte copier header (the size is a multiple of 8 KiB)".to_string(),

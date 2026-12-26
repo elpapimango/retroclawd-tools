@@ -269,6 +269,18 @@ vector table and the header are generated: the vectors from the labels `reset`/`
 `privilege`, `trace`, `line_a`, `line_f`), the rest pointing at `error` or the reset code; the header from `console`, `title`, `serial`, `copyright`, `region`, `devices`, `stack`. The ROM end and the checksum are always
 written (`fix_checksum = false` stops that) and the image is padded to a power of two of at least 128 KB. Not done yet: the Neo Geo cartridge set and the Mega-CD disc.
 
+## Atari 2600, 5200, 7800 and Lynx (`machine = "atari-2600"`, `"atari-5200"`, `"atari-7800"`, `"atari-lynx"`)
+
+- **2600 `.a26`**: 6502 code placed in `$F000-$FFFF`; a 2 or 4 KiB ROM (the smallest that fits, or `options.size`). The
+  entry becomes the reset vector at `$FFFC` unless the source places one.
+- **5200 `.a52`**: a 32 KiB ROM at `$4000-$BFFF`. The entry becomes the start address at `$BFFE`; `$BFFD` is `$FF`
+  (no BIOS title screen) unless the source writes there.
+- **7800 `.a78`**: 16, 32 or 48 KiB ending at `$FFFF`, behind a header; `options.region` is `ntsc` or `pal`. The entry
+  becomes the reset vector. The image has no signature, so it runs with the BIOS off (the emulator's default).
+- **Lynx `.o`**: 65SC02 code loaded into RAM with a `BS93` header; the entry is the first byte.
+
+Bank-switched cartridges and bootable `.lnx` images are not written (`docs/decisions/atari.md`).
+
 ## Master System and Game Gear (`machine = "sms"` / `"gg"`)
 
 A cartridge without a mapper (`.sms` / `.gg`), Z80 code placed by address from `$0000`; 32 KiB, or 48 KiB when something lies

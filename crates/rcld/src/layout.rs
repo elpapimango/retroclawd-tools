@@ -76,6 +76,18 @@ pub enum Machine {
     /// The Sega Game Gear: as the Master System, written as a `.gg`.
     #[serde(rename = "gg")]
     GameGear,
+    /// The Atari 2600: 6507 code in a 2 or 4 KiB cartridge ending at `$FFFF`, written as `.a26`.
+    #[serde(rename = "atari-2600")]
+    Atari2600,
+    /// The Atari 5200: 6502 code in a 32 KiB cartridge at `$4000`, written as `.a52`.
+    #[serde(rename = "atari-5200")]
+    Atari5200,
+    /// The Atari 7800: 6502 code in a 16, 32 or 48 KiB cartridge ending at `$FFFF`, written as `.a78`.
+    #[serde(rename = "atari-7800")]
+    Atari7800,
+    /// The Atari Lynx: 65SC02 code loaded into RAM, written as a `BS93` program `.o`.
+    #[serde(rename = "atari-lynx")]
+    Lynx,
     /// No machine: raw images only, and the CPU has to be named.
     Generic,
 }
@@ -103,6 +115,10 @@ impl Machine {
             Machine::PcEngineCd => "pcengine-cd",
             Machine::Sms => "sms",
             Machine::GameGear => "gg",
+            Machine::Atari2600 => "atari-2600",
+            Machine::Atari5200 => "atari-5200",
+            Machine::Atari7800 => "atari-7800",
+            Machine::Lynx => "atari-lynx",
             Machine::Generic => "generic",
         }
     }

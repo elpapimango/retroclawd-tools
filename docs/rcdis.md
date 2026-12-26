@@ -2,7 +2,7 @@
 
 ```
 rcdis [options] <file>
-  -c, --cpu <6502|z80|huc6280|65816|spc700|sh2|68000|68008|68010|68020|68030|68040>   required
+  -c, --cpu <6502|65sc02|z80|huc6280|65816|spc700|sh2|68000|68008|68010|68020|68030|68040>   required
       --org <addr>            address of the first byte (raw files; a .prg brings its own)
       --prg                   the first two bytes are the load address (implied by a .prg extension)
       --skip <n>, --length <n>   use part of the file

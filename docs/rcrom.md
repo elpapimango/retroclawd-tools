@@ -1,6 +1,6 @@
 # rcrom
 
-Look inside Mega Drive, PC Engine, Master System / Game Gear, NES and SNES ROM images, and fix those with a checksum.
+Look inside Mega Drive, PC Engine, Master System / Game Gear, NES, SNES and Atari console ROM images, and fix those with a checksum.
 
 ```
 rcrom info game.md          # header: titles, serial, region, ranges, SRAM, checksum (ok / differs)
@@ -15,6 +15,12 @@ rcrom strip game.pce out.pce        # remove a 512-byte copier header
 ```
 
 The kind of a file is decided by its content (`SEGA` at `$100`, the `.smd` header bytes `$AA $BB`), then by its extension.
+
+## Atari 2600, 5200, 7800 and Lynx
+
+`info` shows an `.a78` or `.lnx` header, a `BS93` program's load address, or the size and start address of a bare
+cartridge. `strip` removes an `.a78` or `.lnx` header; `wrap ROM OUT.a78|OUT.lnx` adds one, new (`--title`, `--pal`)
+or copied from another file (`--header-from`). Nothing changes the ROM's bytes.
 
 ## Master System and Game Gear
 

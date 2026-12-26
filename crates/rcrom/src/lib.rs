@@ -4,6 +4,7 @@
 //! header at `$100`, the Super Magic Drive `.smd` interleave); nothing here is read from another emulator's source.
 #![forbid(unsafe_code)]
 
+pub mod atari;
 pub mod md;
 pub mod nes;
 pub mod pce;
@@ -27,6 +28,12 @@ impl Info {
 /// Decides what a file is by its content, then by its extension (`ext` lower case, without the dot).
 #[must_use]
 pub fn detect(bytes: &[u8], ext: &str) -> Option<&'static str> {
+    if atari::is_a78(bytes) || atari::is_lnx(bytes) || atari::is_bs93(bytes) {
+        return Some("atari");
+    }
+    if matches!(ext, "a26" | "a52" | "a78" | "lnx" | "lyx") {
+        return Some("atari");
+    }
     if nes::is_ines(bytes) {
         return Some("nes");
     }

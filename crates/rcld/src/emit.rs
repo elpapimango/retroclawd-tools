@@ -401,6 +401,128 @@ fn bin(c: &mut Ctx) -> Result<Made, String> {
     Ok(Made { bytes, pieces })
 }
 
+/// A cartridge ROM that ends at `$FFFF` or `top`: the pieces placed in `[start, start + size)`.
+fn rom_image(c: &Ctx, pieces: &[Piece], start: u32, size: usize) -> Result<Vec<u8>, String> {
+    let end = start + size as u32;
+    if let Some(p) = pieces
+        .iter()
+        .find(|p| u32::from(p.start) < start || u32::from(p.start) + p.bytes.len() as u32 > end)
+    {
+        return Err(format!(
+            "{} ({}) is outside the cartridge ROM (${start:04X}-${:04X})",
+            p.name,
+            p.range(),
+            end - 1
+        ));
+    }
+    let mut rom = vec![c.fill; size];
+    for p in pieces {
+        let at = (u32::from(p.start) - start) as usize;
+        rom[at..at + p.bytes.len()].copy_from_slice(&p.bytes);
+    }
+    Ok(rom)
+}
+
+/// Adds the entry as the reset (and interrupt) vector when the source did not place one.
+fn with_vector(c: &mut Ctx, at: u16, name: &str) -> Result<Vec<Piece>, String> {
+    let mut pieces = c.user.clone();
+    let taken = pieces.iter().any(|p| {
+        u32::from(p.start) <= u32::from(at)
+            && u32::from(at) < u32::from(p.start) + p.bytes.len() as u32
+    });
+    if !taken {
+        let (e, _) = c.need_entry(name)?;
+        pieces.push(Piece {
+            name: name.to_string(),
+            start: at,
+            bytes: e.to_le_bytes().to_vec(),
+        });
+    }
+    c.checked(pieces)
+}
+
+/// The size of a cartridge ending at `$FFFF`: the smallest of `sizes` that holds everything, or `options.size`.
+fn top_size(c: &Ctx, pieces: &[Piece], sizes: &[usize]) -> Result<usize, String> {
+    let largest = *sizes.last().unwrap_or(&0);
+    let lowest = pieces
+        .iter()
+        .map(|p| usize::from(p.start))
+        .min()
+        .unwrap_or(0xFFFF);
+    let need = 0x1_0000 - lowest;
+    if let Some(value) = &c.layout.options.size {
+        let size =
+            usize::try_from(layout::number(value).map_err(|e| format!("options.size: {e}"))?)
+                .map_err(|_| "options.size is too large".to_string())?;
+        return if sizes.contains(&size) {
+            Ok(size)
+        } else {
+            Err(format!("options.size = {size}: one of {sizes:?}"))
+        };
+    }
+    sizes.iter().copied().find(|&s| s >= need).ok_or_else(|| {
+        format!(
+            "the program starts at ${lowest:04X}: a cartridge holds {largest} bytes up to $FFFF"
+        )
+    })
+}
+
+fn atari_2600(c: &mut Ctx) -> Result<Made, String> {
+    let pieces = with_vector(c, 0xFFFC, "reset vector")?;
+    let size = top_size(c, &pieces, &[0x800, 0x1000])?;
+    let bytes = rom_image(c, &pieces, 0x1_0000 - size as u32, size)?;
+    Ok(Made { bytes, pieces })
+}
+
+/// The last bytes of a 5200 cartridge are read by the BIOS: the title at `$BFE8`, the year at `$BFFC` (a second byte
+/// of `$FF` starts the program without the BIOS's title screen) and the start address at `$BFFE`.
+fn atari_5200(c: &mut Ctx) -> Result<Made, String> {
+    let mut pieces = with_vector(c, 0xBFFE, "start address")?;
+    if !pieces.iter().any(|p| p.start <= 0xBFFD && p.end() > 0xBFFD) {
+        pieces.push(Piece {
+            name: "no title screen".to_string(),
+            start: 0xBFFD,
+            bytes: vec![0xFF],
+        });
+    }
+    let pieces = c.checked(pieces)?;
+    let bytes = rom_image(c, &pieces, 0x4000, 0x8000)?;
+    Ok(Made { bytes, pieces })
+}
+
+fn atari_7800(c: &mut Ctx) -> Result<Made, String> {
+    let pieces = with_vector(c, 0xFFFC, "reset vector")?;
+    let size = top_size(c, &pieces, &[0x4000, 0x8000, 0xC000])?;
+    let rom = rom_image(c, &pieces, 0x1_0000 - size as u32, size)?;
+    let pal = match c.layout.options.region.as_deref() {
+        None | Some("ntsc") => false,
+        Some("pal") => true,
+        Some(other) => return Err(format!("region = \"{other}\": ntsc or pal")),
+    };
+    let mut bytes = rcrom::atari::a78_header(&c.name, size, pal).to_vec();
+    bytes.extend(rom);
+    Ok(Made { bytes, pieces })
+}
+
+/// A `BS93` program: loaded to its lowest address and started there.
+fn lynx_program(c: &mut Ctx) -> Result<Made, String> {
+    let pieces = c.checked(c.user.clone())?;
+    let (start, image) = place::image(&pieces, c.layout.gaps, c.fill, &mut c.notes)?;
+    let (entry, _) = c.need_entry("the program")?;
+    if entry != start {
+        return Err(format!(
+            "a BS93 program starts at its first byte: the entry is ${entry:04X}, the lowest address ${start:04X}"
+        ));
+    }
+    let length = u16::try_from(image.len() + 10).map_err(|_| "the program is over 64 KiB")?;
+    let mut bytes = vec![0x80, 0x08];
+    bytes.extend(start.to_be_bytes());
+    bytes.extend(length.to_be_bytes());
+    bytes.extend_from_slice(b"BS93");
+    bytes.extend(image);
+    Ok(Made { bytes, pieces })
+}
+
 fn atari_car(c: &mut Ctx) -> Result<Made, String> {
     let pieces = c.checked(c.user.clone())?;
     if let Some(piece) = pieces.iter().find(|p| p.start < 0x8000 || p.end() > 0xc000) {
@@ -656,6 +778,10 @@ fn can_make(machine: Machine) -> &'static str {
         Machine::PcEngineCd => ".iso",
         Machine::Sms => ".sms .bin",
         Machine::GameGear => ".gg .bin",
+        Machine::Atari2600 => ".a26 .bin",
+        Machine::Atari5200 => ".a52 .bin",
+        Machine::Atari7800 => ".a78 .bin",
+        Machine::Lynx => ".o .bin",
         Machine::Generic => ".bin",
     }
 }
@@ -692,6 +818,10 @@ pub fn emit(
         (Machine::Sms, "sms") | (Machine::GameGear, "gg") => sega_cartridge(&mut c),
         (Machine::Atari, "xex") => atari_xex(&mut c),
         (Machine::Atari, "car") => atari_car(&mut c),
+        (Machine::Atari2600, "a26") => atari_2600(&mut c),
+        (Machine::Atari5200, "a52") => atari_5200(&mut c),
+        (Machine::Atari7800, "a78") => atari_7800(&mut c),
+        (Machine::Lynx, "o") => lynx_program(&mut c),
         (Machine::C64, "prg") => c64_prg(&mut c),
         (Machine::C64, "d64") => cbm_disk(&mut c, "d64", 0x0801),
         (Machine::C64, "d81") => cbm_disk(&mut c, "d81", 0x0801),

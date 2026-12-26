@@ -18,6 +18,10 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Amstrad CPC | Z80 | `cpc` | `.dsk` |
 | Atari 8-bit | 6502 | `atari` | `.xex`, `.car` |
 | Atari ST | 68000 | `atari-st` | `.prg` |
+| Atari 2600 | 6507 | `atari-2600` | `.a26` cartridge, 2 or 4 KiB |
+| Atari 5200 | 6502 | `atari-5200` | `.a52` cartridge, 32 KiB |
+| Atari 7800 | 6502 | `atari-7800` | `.a78` cartridge with header, 16-48 KiB |
+| Atari Lynx | 65SC02 | `atari-lynx` | `BS93` program `.o` |
 | NEC PC Engine | HuC6280 | `pcengine` | `.pce` HuCard (banked) |
 | NEC PC Engine CD-ROM² | HuC6280 | `pcengine-cd` | `.iso` data track (needs a System Card ROM of yours) |
 | NES / Famicom | 6502 | `nes` | `.nes` (iNES / NES 2.0, banked) |

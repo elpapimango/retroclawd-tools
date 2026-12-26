@@ -17,6 +17,10 @@ machine, and `cargo test -p retroclawd machine_tests` there fails when a machine
 | Atari 800XL, 65XE, 130XE | pads 1-2; Start, Select and Option too | the same and Help | |
 | Atari ST, Mega ST | pads 1-2 | Help, Undo, numeric `(` `)` | |
 | Atari STE | pads 1-2, on the joystick and the enhanced port | the same | |
+| Atari 2600 | joystick ports 1-2; Select, Reset and the two difficulty and TV switches | the switches | no keypads, driving controller or light gun |
+| Atari 5200 | pads 1-4, Start, Pause, Reset and the keypad | keypad keys for pad 1 | keys 4-9 of pads 2-4 are not on any key |
+| Atari 7800 | two joysticks with two buttons; Select, Pause, Reset and difficulty | the console switches | no light gun |
+| Atari Lynx | pad, A, B, Option 1, Option 2, Pause | Option 1, Option 2, Pause | one player: the machine |
 | Amiga 500, 500+, 1200 | pads 1-2, two buttons | Help, numeric `(` `)`, the European key, both Amiga keys | |
 | X68000, X68030 | pads 1-2, two buttons | with Ctrl: F1-F5 are XF1-XF5, F6-F8 Kana, Romaji and Code Input, Home Help, End Break, Insert Copy, Delete Register, Backspace Symbol, Page Up and Page Down Hiragana and Full Width, numeric Enter and `.` its `=` and `,`, Num Lock the front INTERRUPT switch; Shift+End `_`; both Alts are Opt.1 and Opt.2 | |
 | Amiga CD32 | pads 1-2, all seven buttons (red, blue, yellow, green, reverse, forward, play); pad 1 also on the keyboard | - | no keyboard on the machine |

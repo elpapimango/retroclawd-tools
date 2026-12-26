@@ -2,7 +2,7 @@
 
 ```
 rcasm [options] <source.asm>
-  -c, --cpu <6502|z80|huc6280>  (or `.cpu` in the source; 6510 / 8502 are 6502; `pce` is huc6280)
+  -c, --cpu <6502|65sc02|z80|huc6280>  (or `.cpu` in the source; 6507 / 6510 / 8502 are 6502; `lynx` is 65sc02; `pce` is huc6280)
   -o, --output <file>         what to write ...
   -f, --format <bin|prg|segments>
       --fill <byte>           between segments in bin / prg (default 0)
