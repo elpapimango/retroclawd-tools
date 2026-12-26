@@ -30,6 +30,7 @@ machine, and `cargo test -p retroclawd machine_tests` there fails when a machine
 | SC-3000 | pads 1-2 | both buttons, Reset, cursor keys, Func, Graph, Eng, pi, `@` `^` yen `:` `[` `]` | typing by character (`--layout symbolic`, paste): the adapter does not say what its keys type |
 | Neo Geo | pads 1-2, with Start, Select and coin | none | |
 | NES, SNES | pads 1-2 | none | |
+| arcade | pads 1-2, two buttons; Select is the coin | none (5, 6 coins, 9 service) | |
 
 Punctuation has no key of its own on many of these machines; the symbolic layout (`--layout symbolic`, or a keymap such as `us-c64`)
 presses it by the character typed.
