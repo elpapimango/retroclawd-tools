@@ -499,6 +499,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rc-v30"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "rc-w65c816"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -569,6 +576,7 @@ dependencies = [
  "rc-mos6502",
  "rc-sh2",
  "rc-spc700",
+ "rc-v30",
  "rc-w65c816",
  "rc-z80",
 ]
@@ -613,6 +621,7 @@ dependencies = [
  "rc-mos6502",
  "rc-sh2",
  "rc-spc700",
+ "rc-v30",
  "rc-w65c816",
  "rc-z80",
  "rcasm",
