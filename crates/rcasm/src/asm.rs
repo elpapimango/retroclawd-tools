@@ -855,6 +855,14 @@ impl<'f> Asm<'f> {
                 break;
             }
             if let Some(next) = after.strip_prefix(':') {
+                if self.cpu == Some(Cpu::V30) && crate::v30::is_segment(word) {
+                    // a prefix, not a label: `ds1: movbkb`
+                    return Stmt::Body {
+                        labels,
+                        word: &rest[..=word.len()],
+                        operand: next.trim(),
+                    };
+                }
                 labels.push(word);
                 rest = next.trim_start();
                 col0 = false;
@@ -1101,10 +1109,11 @@ impl<'f> Asm<'f> {
             self.error(src, "the program counter passed $FFFF");
             return;
         }
-        if self.ob.on && cpu == Cpu::Sh2 {
+        if self.ob.on && matches!(cpu, Cpu::Sh2 | Cpu::V30) {
+            let name = if cpu == Cpu::Sh2 { "SH-2" } else { "V30" };
             self.error(
                 src,
-                "SH-2 code has no relocatable form: assemble it to an image",
+                format!("{name} code has no relocatable form: assemble it to an image"),
             );
             return;
         }

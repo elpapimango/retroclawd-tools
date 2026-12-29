@@ -13,6 +13,7 @@ pub mod m68k;
 mod sh2;
 mod spc700;
 pub mod text;
+mod v30;
 pub mod vasm;
 mod w65816;
 

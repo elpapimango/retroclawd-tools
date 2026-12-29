@@ -23,6 +23,8 @@ pub enum Cpu {
     W65816,
     Spc700,
     Sh2,
+    /// The NEC V30 and V35.
+    V30,
 }
 
 impl Cpu {
@@ -35,6 +37,7 @@ impl Cpu {
             "65816" | "65c816" | "w65c816" | "wdc65816" | "snes" => Some(Cpu::W65816),
             "spc700" | "spc" | "snes-apu" => Some(Cpu::Spc700),
             "sh2" | "sh-2" | "sh7604" | "sh7095" => Some(Cpu::Sh2),
+            "v30" | "v35" | "v20" | "v25" | "upd70116" | "upd70330" => Some(Cpu::V30),
             _ => None,
         }
     }
@@ -45,6 +48,7 @@ impl Cpu {
             Cpu::W65816 => 24,
             // up to the cache-through and purge areas; the on-chip addresses above are no place for code
             Cpu::Sh2 => 31,
+            Cpu::V30 => 20,
             _ => 16,
         }
     }
@@ -63,6 +67,7 @@ impl Cpu {
             Cpu::W65816 => "65816",
             Cpu::Spc700 => "spc700",
             Cpu::Sh2 => "sh2",
+            Cpu::V30 => "v30",
         }
     }
 
@@ -77,11 +82,13 @@ impl Cpu {
             Cpu::W65816 => crate::w65816::is_mnemonic(&upper),
             Cpu::Spc700 => crate::spc700::is_mnemonic(&upper),
             Cpu::Sh2 => crate::sh2::is_mnemonic(&upper),
+            Cpu::V30 => crate::v30::is_mnemonic(&upper),
         }
     }
 }
 
 /// Where an instruction sits and what it may use.
+#[derive(Clone, Copy)]
 pub struct Site<'a> {
     pub addr: u32,
     pub scope: &'a dyn Scope,
@@ -89,7 +96,7 @@ pub struct Site<'a> {
     pub strict: bool,
     /// Allow the undocumented 6502 opcodes.
     pub illegal: bool,
-    /// The first pass decided this operand had to be 16 bits wide (6502 only).
+    /// The first pass decided this operand had to be 16 bits wide (6502 and V30).
     pub force_wide: bool,
     /// 65816: the accumulator / the index registers are 16 bits wide.
     pub m16: bool,
@@ -136,6 +143,7 @@ pub fn encode(cpu: Cpu, mnemonic: &str, operand: &str, site: &Site) -> Result<En
         Cpu::W65816 => crate::w65816::encode(mnemonic, operand, site),
         Cpu::Spc700 => crate::spc700::encode(mnemonic, operand, site),
         Cpu::Sh2 => crate::sh2::encode(mnemonic, operand, site),
+        Cpu::V30 => crate::v30::encode(mnemonic, operand, site),
     }
 }
 
@@ -228,7 +236,7 @@ fn mos_is_branch(mnemonic: &str) -> bool {
 
 /// A literal written with three or more hex digits (`$0010`, `0x0010`) says "absolute", whatever its
 /// value -- the convention of `mos6502::disassemble`, which prints absolute operands that way.
-fn is_wide_literal(text: &str) -> bool {
+pub(crate) fn is_wide_literal(text: &str) -> bool {
     let t = text.trim();
     let digits = t
         .strip_prefix('$')
