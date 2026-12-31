@@ -38,6 +38,13 @@ pub enum Machine {
     C64,
     /// The Commodore VIC-20: 6502 code behind a BASIC `SYS` line, written as a `.prg` or on a disk.
     Vic20,
+    /// The Commodore PET: 6502 code behind a BASIC `SYS` line at `$0401`, written as a `.prg` or on a disk.
+    Pet,
+    /// The ColecoVision: Z80 code in a cartridge of up to 32 KiB at `$8000`, written as a `.col`.
+    #[serde(rename = "colecovision")]
+    ColecoVision,
+    /// The MSX: Z80 code in a cartridge of up to 32 KiB at `$4000`, written as a `.rom`.
+    Msx,
     /// The Commodore 128 in its own mode: 8502 code behind a BASIC 7 `SYS` line, written as a `.prg` or on a disk.
     C128,
     /// The Sinclair ZX81: Z80 code in a `REM` line, written as a `.p` or `.p81` program.
@@ -97,6 +104,9 @@ impl Machine {
         match self {
             Machine::C64 => "c64",
             Machine::Vic20 => "vic20",
+            Machine::Pet => "pet",
+            Machine::ColecoVision => "colecovision",
+            Machine::Msx => "msx",
             Machine::C128 => "c128",
             Machine::Zx81 => "zx81",
             Machine::Atari => "atari",

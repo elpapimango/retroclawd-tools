@@ -31,6 +31,28 @@ pub const ALL: &[Template] = &[
         extra_sources: &[],
     },
     Template {
+        machine: "pet",
+        source_name: "main.asm",
+        // the code follows the 12-byte BASIC line `10 SYS 1037` at $0401
+        source: "* = $040D\nstart:  inc SCREEN         ; the first character changes\n        jmp start\n",
+        layout: "machine = \"pet\"\nentry = \"start\"\n\n[options]\nbasic_stub = true     # `10 SYS 1037`: RUN starts the program\n",
+        extra_sources: &[],
+    },
+    Template {
+        machine: "colecovision",
+        source_name: "main.asm",
+        source: ".org $8024                 ; behind the cartridge header, which rcld writes\nstart:  ld sp,STACK\n        ld a,COL_RED        ; register 7: the backdrop\n        out (VDP_CTRL),a\n        ld a,$87\n        out (VDP_CTRL),a\n        ld a,$80            ; register 1: display off, the screen shows the backdrop\n        out (VDP_CTRL),a\n        ld a,$81\n        out (VDP_CTRL),a\nforever: jr forever\n",
+        layout: "machine = \"colecovision\"\nentry = \"start\"\n",
+        extra_sources: &[],
+    },
+    Template {
+        machine: "msx",
+        source_name: "main.asm",
+        source: ".org $4010                 ; behind the cartridge header, which rcld writes\nstart:  ld a,COL_RED\n        ld (BAKCLR),a\n        ld (BDRCLR),a\n        call INIT32         ; screen 1 in these colours\n        ld hl,text\nprint:  ld a,(hl)\n        or a\nforever: jr z,forever\n        call CHPUT\n        inc hl\n        jr print\ntext:   .byte \"HELLO FROM RCB\",0\n",
+        layout: "machine = \"msx\"\nentry = \"start\"\n",
+        extra_sources: &[],
+    },
+    Template {
         machine: "c128",
         source_name: "main.asm",
         // the code follows the 12-byte BASIC line `10 SYS 7181` at $1C01
