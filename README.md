@@ -13,6 +13,9 @@ the [releases](https://github.com/elpapimango/retroclawd-tools/releases).
 | Commodore 64 | 6502 | `c64` | `.prg` (with a `SYS` line), `.d64`, `.d81`, `.crt` |
 | Commodore 128 | 6502 | `c128` | `.prg` (with a `SYS` line) |
 | Commodore VIC-20 | 6502 | `vic20` | `.prg` (with a `SYS` line) |
+| Commodore PET | 6502 | `pet` | `.prg` (with a `SYS` line) |
+| MSX | Z80 | `msx` | `.rom` |
+| ColecoVision | Z80 | `colecovision` | `.col` |
 | Sinclair ZX81 | Z80 | `zx81` | `.p` |
 | ZX Spectrum | Z80 | `spectrum` | `.tap`, `.tzx` (with a BASIC loader), `.sna`, `.z80`, `.szx` |
 | Amstrad CPC | Z80 | `cpc` | `.dsk` |

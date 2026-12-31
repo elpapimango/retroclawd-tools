@@ -3,7 +3,7 @@
 ```
 rcld build     LAYOUT [-o OUTPUT] [--map FILE] [--symbols FILE] [-D NAME=VALUE]... [--force]
 rcld inspect   IMAGE.xex
-rcld template  c64|vic20|c128|zx81|spectrum|cpc
+rcld template  c64|vic20|pet|c128|zx81|spectrum|cpc
 ```
 
 `rcld` is the last step of the tool chain: it takes what `rcasm` makes (or raw binaries and `.prg` files), puts it in
@@ -15,7 +15,7 @@ A layout is a TOML file; every path in it is relative to the layout file, and `r
 point. Nothing overwrites an existing file without `--force`.
 
 ```toml
-machine = "c64"                  # c64 | vic20 | c128 | zx81 | spectrum | cpc | atari | atari-st | pcengine | generic (needs cpu = "6502", "z80" or "huc6280")
+machine = "c64"                  # c64 | vic20 | pet | msx | colecovision | c128 | zx81 | spectrum | cpc | atari | atari-st | pcengine | generic (needs cpu = "6502", "z80" or "huc6280")
 name = "MYGAME"                  # program name on the medium (tape header, disk file, cartridge)
 entry = "start"                  # a symbol of the inputs, or an address
 output = "mygame.d64"            # the extension chooses the image; `rcld build -o` overrides
@@ -109,6 +109,9 @@ its range and size and how full each region is; `--symbols` writes the labels of
 
 | Machine | Outputs | What it is |
 |---|---|---|
+| `pet` | `.prg`, `.d64`, `.bin` | Like the C64, with the BASIC `SYS` line at `$0401`. |
+| `msx` | `.rom`, `.bin` | A 16 or 32 KiB cartridge from `$4000`; the 16-byte header is made unless the code starts at `$4000`. |
+| `colecovision` | `.col`, `.rom`, `.bin` | A 16 or 32 KiB cartridge from `$8000`; the 36-byte header is made unless the code starts at `$8000`. |
 | `vic20` | `.prg`, `.d64`, `.bin` | Like the C64, with the BASIC `SYS` line at where BASIC starts: `$1001` unexpanded (default), `$0401` with `memory = "3k"`, `$1201` with `memory = "8k"` or more. Code that sits at that address is left alone. |
 | `c128` | `.prg`, `.d64`, `.d71`, `.d81`, `.bin` | C128 mode. BASIC 7 keeps its program at `$1C01`, where the `SYS` line goes. |
 | `zx81` | `.p`, `.p81`, `.bin` | A program file as `SAVE` writes it: system variables from `$4009`, line 1 `REM` holding the code (so the code must start at 16514, `.org 16514`), line 2 `RAND USR <entry>`, a collapsed display file and the variables. `.p81` adds the program's name. `region = "ntsc"` sets MARGIN for 60 Hz (default PAL). A `$76` byte in the code does not stop it running but stops `LIST` at that byte. |

@@ -34,7 +34,7 @@ pub struct Project {
 /// The usual extension of a machine's image (what `rcb build` writes by default).
 pub fn default_extension(m: Machine) -> &'static str {
     match m {
-        Machine::C64 | Machine::Vic20 | Machine::C128 => "prg",
+        Machine::C64 | Machine::Vic20 | Machine::Pet | Machine::C128 => "prg",
         Machine::Zx81 => "p",
         Machine::Atari => "xex",
         Machine::Spectrum => "tap",
@@ -51,6 +51,8 @@ pub fn default_extension(m: Machine) -> &'static str {
         Machine::SegaCd => "iso",
         Machine::Sega32x => "32x",
         Machine::Sms => "sms",
+        Machine::ColecoVision => "col",
+        Machine::Msx => "rom",
         Machine::GameGear => "gg",
         Machine::Atari2600 => "a26",
         Machine::Atari5200 => "a52",
@@ -68,6 +70,7 @@ pub fn machines() -> Vec<MachineEntry> {
     vec![
         (Machine::C64, Some("c64")),
         (Machine::Vic20, Some("vic20")),
+        (Machine::Pet, Some("commodore-pet")),
         (Machine::C128, Some("c128")),
         (Machine::Zx81, Some("zx81")),
         (Machine::Atari, Some("atari-800xl")),
@@ -90,6 +93,8 @@ pub fn machines() -> Vec<MachineEntry> {
         (Machine::X68000, Some("sharp-x68000")),
         (Machine::Sms, Some("sega-master-system")),
         (Machine::GameGear, Some("sega-game-gear")),
+        (Machine::ColecoVision, Some("colecovision")),
+        (Machine::Msx, Some("msx")),
     ]
 }
 
@@ -112,6 +117,7 @@ pub fn is_console(machine: Machine) -> bool {
             | Machine::Snes
             | Machine::Sms
             | Machine::GameGear
+            | Machine::ColecoVision
     )
 }
 
@@ -319,8 +325,10 @@ impl Project {
                 // A bare `--program` jumps to the PRG's load address, which holds the BASIC `SYS` line, not code. The C64,
                 // C128 and VIC-20 have `--run`, which starts the program as BASIC's `RUN` does (the VIC-20's needs a
                 // retroclawd with its `run` option, 2026-12-11).
-                if matches!(self.machine, Machine::C64 | Machine::C128 | Machine::Vic20)
-                    && ext == "prg"
+                if matches!(
+                    self.machine,
+                    Machine::C64 | Machine::C128 | Machine::Vic20 | Machine::Pet
+                ) && ext == "prg"
                 {
                     v.push("--run".to_string());
                 }
