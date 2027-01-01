@@ -1,6 +1,8 @@
 use clap::Parser;
 use machine::SymbolTable;
-use rc_common::{parse_address, write_file};
+use rc_common::json::Json;
+use rc_common::report::{Failure, Report, Tool, Written};
+use rc_common::{parse_address, parse_args, read_file, read_text};
 use rcasm::Cpu;
 use rcdis::{Options, disassemble};
 use std::path::PathBuf;
@@ -75,26 +77,70 @@ struct Cli {
     /// Overwrite the output file if it exists.
     #[arg(long)]
     force: bool,
+
+    /// Print the outcome as one JSON document on standard output (without -o the source is in it).
+    #[arg(long)]
+    json: bool,
 }
 
-fn fail(message: impl std::fmt::Display) -> ExitCode {
-    rc_common::err(&format!("rcdis: {message}\n"));
-    ExitCode::from(1)
+const TOOL: Tool = Tool {
+    name: "rcdis",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 1,
+};
+
+fn fail(message: impl std::fmt::Display) -> Result<Report, Failure> {
+    Err(message.to_string().into())
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = parse_args!(Cli, TOOL, std::env::args_os());
+    TOOL.finish(cli.json, run(&cli))
+}
+
+/// Writes the source where it was asked for and counts what is in it.
+fn finish(
+    cli: &Cli,
+    source: &str,
+    [instructions, data_bytes, labels]: [usize; 3],
+) -> Result<Report, Failure> {
+    let mut written = Written::default();
+    match &cli.output {
+        Some(path) => written.write(path, source.as_bytes(), cli.force)?,
+        None if cli.json => {}
+        None => rc_common::out(source),
+    }
+    rc_common::err(&format!(
+        "rcdis: {instructions} instructions, {data_bytes} data bytes, {labels} labels"
+    ));
+    Ok(written
+        .with([
+            ("instructions", Json::num(instructions)),
+            ("data_bytes", Json::num(data_bytes)),
+            ("labels", Json::num(labels)),
+            (
+                "source",
+                match cli.output {
+                    Some(_) => Json::Null,
+                    None => Json::str(source),
+                },
+            ),
+        ])
+        .into())
+}
+
+fn run(cli: &Cli) -> Result<Report, Failure> {
     if let Some(model) = rcdis::m68k::parse_model(&cli.cpu) {
-        return run_68000(&cli, model);
+        return run_68000(cli, model);
     }
     if matches!(
         cli.cpu.trim().to_ascii_lowercase().as_str(),
         "65816" | "65c816" | "w65c816" | "wdc65816" | "snes"
     ) {
-        return run_65816(&cli);
+        return run_65816(cli);
     }
     if Cpu::parse(&cli.cpu) == Some(Cpu::Sh2) {
-        return run_sh2(&cli);
+        return run_sh2(cli);
     }
     let Some(cpu) = Cpu::parse(&cli.cpu) else {
         return fail(format!(
@@ -102,10 +148,7 @@ fn main() -> ExitCode {
             cli.cpu
         ));
     };
-    let raw = match std::fs::read(&cli.file) {
-        Ok(b) => b,
-        Err(e) => return fail(format!("cannot read {}: {e}", cli.file.display())),
-    };
+    let raw = read_file(&cli.file)?;
     let is_prg = cli.prg
         || cli
             .file
@@ -158,10 +201,7 @@ fn main() -> ExitCode {
         }
     }
     for path in &cli.symbols {
-        let text = match std::fs::read_to_string(path) {
-            Ok(t) => t,
-            Err(e) => return fail(format!("cannot read {}: {e}", path.display())),
-        };
+        let text = read_text(path)?;
         match SymbolTable::parse(&text) {
             Ok(t) => opts.symbols.merge(&t),
             Err(e) => return fail(format!("{}: {e}", path.display())),
@@ -173,30 +213,19 @@ fn main() -> ExitCode {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
-    match &cli.output {
-        Some(path) => {
-            if let Err(e) = write_file(path, result.source.as_bytes(), cli.force) {
-                return fail(e);
-            }
-        }
-        None => rc_common::out(&result.source),
-    }
-    rc_common::err(&format!(
-        "rcdis: {} instructions, {} data bytes, {} labels",
-        result.instructions, result.data_bytes, result.labels
-    ));
-    ExitCode::SUCCESS
+    finish(
+        cli,
+        &result.source,
+        [result.instructions, result.data_bytes, result.labels],
+    )
 }
 
 /// `--cpu 68000`: a linear sweep. A file that starts with `$601A` is a GEMDOS executable: its text segment is
 /// disassembled (at `--org`, default 0, which is where a relocatable program counts its addresses from); any other file
 /// is raw bytes and needs `--org`.
-fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
+fn run_68000(cli: &Cli, model: m68k::Model) -> Result<Report, Failure> {
     use rcdis::m68k::{M68kDisOptions, disassemble_m68k};
-    let raw = match std::fs::read(&cli.file) {
-        Ok(b) => b,
-        Err(e) => return fail(format!("cannot read {}: {e}", cli.file.display())),
-    };
+    let raw = read_file(&cli.file)?;
     let gemdos = raw.starts_with(&[0x60, 0x1A]);
     let (body, default_org): (Vec<u8>, Option<u32>) = if gemdos {
         match rc_common::prg::parse(&raw) {
@@ -242,27 +271,16 @@ fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
-    match &cli.output {
-        Some(path) => {
-            if let Err(e) = write_file(path, result.source.as_bytes(), cli.force) {
-                return fail(e);
-            }
-        }
-        None => rc_common::out(&result.source),
-    }
-    rc_common::err(&format!(
-        "rcdis: {} instructions, {} data bytes, {} labels",
-        result.instructions, result.data_bytes, result.labels
-    ));
-    ExitCode::SUCCESS
+    finish(
+        cli,
+        &result.source,
+        [result.instructions, result.data_bytes, result.labels],
+    )
 }
 
 /// `--cpu 65816`: a linear sweep over a raw file or an `.sfc`/`.smc` ROM, with 24-bit addresses.
-fn run_65816(cli: &Cli) -> ExitCode {
-    let raw = match std::fs::read(&cli.file) {
-        Ok(b) => b,
-        Err(e) => return fail(format!("cannot read {}: {e}", cli.file.display())),
-    };
+fn run_65816(cli: &Cli) -> Result<Report, Failure> {
+    let raw = read_file(&cli.file)?;
     let Some(org) = &cli.org else {
         return fail("a 65816 file needs --org <address> (the 24-bit address of its first byte)");
     };
@@ -291,27 +309,16 @@ fn run_65816(cli: &Cli) -> ExitCode {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
-    match &cli.output {
-        Some(path) => {
-            if let Err(e) = write_file(path, result.source.as_bytes(), cli.force) {
-                return fail(e);
-            }
-        }
-        None => rc_common::out(&result.source),
-    }
-    rc_common::err(&format!(
-        "rcdis: {} instructions, {} data bytes, {} labels",
-        result.instructions, result.data_bytes, result.labels
-    ));
-    ExitCode::SUCCESS
+    finish(
+        cli,
+        &result.source,
+        [result.instructions, result.data_bytes, result.labels],
+    )
 }
 
 /// `--cpu sh2`: a linear sweep over a raw file, with 32-bit addresses.
-fn run_sh2(cli: &Cli) -> ExitCode {
-    let raw = match std::fs::read(&cli.file) {
-        Ok(b) => b,
-        Err(e) => return fail(format!("cannot read {}: {e}", cli.file.display())),
-    };
+fn run_sh2(cli: &Cli) -> Result<Report, Failure> {
+    let raw = read_file(&cli.file)?;
     let Some(org) = &cli.org else {
         return fail("an SH-2 file needs --org <address> (the address of its first byte)");
     };
@@ -341,17 +348,9 @@ fn run_sh2(cli: &Cli) -> ExitCode {
         Ok(r) => r,
         Err(e) => return fail(e),
     };
-    match &cli.output {
-        Some(path) => {
-            if let Err(e) = write_file(path, result.source.as_bytes(), cli.force) {
-                return fail(e);
-            }
-        }
-        None => rc_common::out(&result.source),
-    }
-    rc_common::err(&format!(
-        "rcdis: {} instructions, {} data bytes, {} labels",
-        result.instructions, result.data_bytes, result.labels
-    ));
-    ExitCode::SUCCESS
+    finish(
+        cli,
+        &result.source,
+        [result.instructions, result.data_bytes, result.labels],
+    )
 }

@@ -9,7 +9,7 @@
 use crate::cpu::{self, Cpu, Site};
 use crate::expr::{self, EvalError, Scope};
 use crate::text::{as_string_literal, split_top, strip_comment};
-use rc_common::Diag;
+use rc_common::{Diag, report};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -224,8 +224,17 @@ pub fn assemble(
     opts: &Options,
     files: &dyn Files,
 ) -> Result<Assembly, Vec<Diag>> {
-    let asm = run_passes(name, source, opts, files, false)?;
-    asm.finish(name)
+    run_passes(name, source, opts, files, false)
+        .and_then(|asm| asm.finish(name))
+        .map_err(coded)
+}
+
+/// Gives the assembler's errors their code.
+pub(crate) fn coded(errors: Vec<Diag>) -> Vec<Diag> {
+    errors
+        .into_iter()
+        .map(|d| d.with_code(report::ASM_ERROR))
+        .collect()
 }
 
 /// Assembles `source` into a relocatable object (sections, imports, exports, relocations).
@@ -245,9 +254,9 @@ pub fn assemble_object_with_warnings(
     opts: &Options,
     files: &dyn Files,
 ) -> Result<(rc_common::obj::Object, Vec<Diag>), Vec<Diag>> {
-    let mut asm = run_passes(name, source, opts, files, true)?;
+    let mut asm = run_passes(name, source, opts, files, true).map_err(coded)?;
     let warnings = std::mem::take(&mut asm.warnings);
-    Ok((asm.finish_object(name)?, warnings))
+    Ok((asm.finish_object(name).map_err(coded)?, warnings))
 }
 
 fn run_passes<'f>(
@@ -539,11 +548,11 @@ impl<'f> Asm<'f> {
     }
 
     /// Records a warning: in the second pass only, and once for a line a macro or `.repeat` runs many times.
-    fn warn(&mut self, src: &LineSrc, message: impl Into<String>) {
+    fn warn(&mut self, src: &LineSrc, code: &'static str, message: impl Into<String>) {
         if self.pass != 2 {
             return;
         }
-        let diag = Diag::warning(&*src.file, src.line, message);
+        let diag = Diag::warning(&*src.file, src.line, message).with_code(code);
         if !self.warnings.contains(&diag) {
             self.warnings.push(diag);
         }
@@ -552,6 +561,7 @@ impl<'f> Asm<'f> {
     fn warn_forced_absolute(&mut self, src: &LineSrc, word: &str, operand: &str) {
         self.warn(
             src,
+            report::ASM_FORCED_ABSOLUTE,
             format!(
                 "\"{word} {operand}\" takes the absolute form because its symbol is defined later; define it before this line to use zero page"
             ),

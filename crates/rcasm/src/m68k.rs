@@ -2259,6 +2259,16 @@ pub fn assemble_m68k_for(
     opts: &M68kOptions,
     files: &dyn Files,
 ) -> Result<M68kAssembly, Vec<Diag>> {
+    assemble_model(model, name, source, opts, files).map_err(crate::asm::coded)
+}
+
+fn assemble_model(
+    model: m68k::Model,
+    name: &str,
+    source: &str,
+    opts: &M68kOptions,
+    files: &dyn Files,
+) -> Result<M68kAssembly, Vec<Diag>> {
     let mut lines = Vec::new();
     let mut errors = Vec::new();
     read_lines(name, source, opts, files, &mut lines, &mut errors, 0);
