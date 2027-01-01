@@ -11,10 +11,19 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
+/// How bad a [`Diag`] is: an error fails the run, a warning does not.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Severity {
+    #[default]
+    Error,
+    Warning,
+}
+
 /// A problem tied to a place in a source file. `Display` is `file:line: message`, the shape editors
-/// and terminals make clickable.
+/// and terminals make clickable; a warning says so: `file:line: warning: message`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diag {
+    pub severity: Severity,
     pub file: String,
     /// 1-based; 0 when the problem is not about a line.
     pub line: usize,
@@ -22,21 +31,34 @@ pub struct Diag {
 }
 
 impl Diag {
+    /// An error.
     pub fn new(file: impl Into<String>, line: usize, message: impl Into<String>) -> Self {
         Self {
+            severity: Severity::Error,
             file: file.into(),
             line,
             message: message.into(),
+        }
+    }
+
+    pub fn warning(file: impl Into<String>, line: usize, message: impl Into<String>) -> Self {
+        Self {
+            severity: Severity::Warning,
+            ..Self::new(file, line, message)
         }
     }
 }
 
 impl fmt::Display for Diag {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match self.severity {
+            Severity::Error => "",
+            Severity::Warning => "warning: ",
+        };
         if self.line == 0 {
-            write!(f, "{}: {}", self.file, self.message)
+            write!(f, "{}: {kind}{}", self.file, self.message)
         } else {
-            write!(f, "{}:{}: {}", self.file, self.line, self.message)
+            write!(f, "{}:{}: {kind}{}", self.file, self.line, self.message)
         }
     }
 }
