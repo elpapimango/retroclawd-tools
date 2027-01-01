@@ -356,7 +356,7 @@ dependencies = [
 
 [[package]]
 name = "rc-common"
-version = "0.6.11"
+version = "0.6.12"
 
 [[package]]
 name = "rc-cpc-cartridge"
@@ -574,7 +574,7 @@ checksum = "acdc748316044913fa9d97c98772e4c21ef9a166a0bc14511a840fb6bb1bb463"
 
 [[package]]
 name = "rcar"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-common",
@@ -583,7 +583,7 @@ dependencies = [
 
 [[package]]
 name = "rcasm"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-common",
@@ -601,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "rcasset"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "png",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "rcb"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-common",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "rcchd"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-chd",
@@ -629,7 +629,7 @@ dependencies = [
 
 [[package]]
 name = "rcdis"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-common",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "rcdisk"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "flate2",
@@ -667,7 +667,7 @@ dependencies = [
 
 [[package]]
 name = "rcld"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-amiga",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "rcrom"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-common",
@@ -698,7 +698,7 @@ dependencies = [
 
 [[package]]
 name = "rcsnap"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-atari-media",
@@ -716,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "rctape"
-version = "0.6.11"
+version = "0.6.12"
 dependencies = [
  "clap",
  "rc-atari-media",
