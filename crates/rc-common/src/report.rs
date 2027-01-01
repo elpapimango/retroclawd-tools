@@ -75,6 +75,14 @@ impl Failure {
         }
     }
 
+    /// What is wrong with the contents of a file.
+    pub fn in_file(path: &Path, problem: impl fmt::Display) -> Self {
+        Self::new(
+            format!("{}: {problem}", path.display()),
+            vec![Diag::new(path.to_string_lossy(), 0, problem.to_string())],
+        )
+    }
+
     /// `text` for people, `diags` for programs.
     pub fn new(text: impl Into<String>, diags: Vec<Diag>) -> Self {
         Self {

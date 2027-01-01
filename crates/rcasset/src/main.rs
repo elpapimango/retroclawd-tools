@@ -1,7 +1,9 @@
 use clap::{Parser, Subcommand};
-use rc_common::write_file;
+use rc_common::json::Json;
+use rc_common::report::{Failure, Report, Tool, Written};
+use rc_common::{parse_args, read_file};
 use rcasset::Image;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -12,6 +14,9 @@ use std::process::ExitCode;
     long_about = "Reads a PNG (indexed, or with few enough colours) and writes the machine's data: tiles (nes, snes2, snes4, md4, pce4, sms4), a palette (snes, md, sms, gg) or a ZX Spectrum screen."
 )]
 struct Cli {
+    /// Print the outcome as one JSON document on standard output.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -48,58 +53,61 @@ enum Command {
     },
 }
 
-fn load(p: &PathBuf) -> Result<Image, String> {
-    let bytes = std::fs::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))?;
-    Image::from_png(&bytes).map_err(|e| format!("{}: {e}", p.display()))
+fn load(p: &Path) -> Result<Image, Failure> {
+    Image::from_png(&read_file(p)?).map_err(|e| Failure::in_file(p, e))
 }
 
-fn run(cli: Cli) -> Result<(), String> {
-    let (bytes, output, force) = match cli.command {
+fn run(cli: Cli) -> Result<Report, Failure> {
+    let (image, bytes, output, force) = match cli.command {
         Command::Tiles {
             picture,
             format,
             output,
             force,
-        } => (
-            load(&picture)?.tiles(&format).map_err(|e| e.to_string())?,
-            output,
-            force,
-        ),
+        } => {
+            let image = load(&picture)?;
+            let bytes = image.tiles(&format).map_err(|e| e.to_string())?;
+            (image, bytes, output, force)
+        }
         Command::Palette {
             picture,
             format,
             output,
             force,
-        } => (
-            load(&picture)?
-                .palette_words(&format)
-                .map_err(|e| e.to_string())?,
-            output,
-            force,
-        ),
+        } => {
+            let image = load(&picture)?;
+            let bytes = image.palette_words(&format).map_err(|e| e.to_string())?;
+            (image, bytes, output, force)
+        }
         Command::Spectrum {
             picture,
             output,
             force,
-        } => (
-            load(&picture)?
-                .spectrum_screen()
-                .map_err(|e| e.to_string())?,
-            output,
-            force,
-        ),
+        } => {
+            let image = load(&picture)?;
+            let bytes = image.spectrum_screen().map_err(|e| e.to_string())?;
+            (image, bytes, output, force)
+        }
     };
-    write_file(&output, &bytes, force)?;
+    let mut written = Written::default();
+    written.write(&output, &bytes, force)?;
     eprintln!("rcasset: {} bytes to {}", bytes.len(), output.display());
-    Ok(())
+    Ok(written
+        .with([
+            ("width", Json::num(image.width)),
+            ("height", Json::num(image.height)),
+            ("colours", Json::num(image.palette.len())),
+        ])
+        .into())
 }
 
+const TOOL: Tool = Tool {
+    name: "rcasset",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 1,
+};
+
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("rcasset: {e}");
-            ExitCode::from(1)
-        }
-    }
+    let cli = parse_args!(Cli, TOOL, std::env::args_os());
+    TOOL.finish(cli.json, run(cli))
 }

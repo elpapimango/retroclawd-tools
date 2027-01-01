@@ -165,7 +165,10 @@ fn run(cli: Cli) -> Result<Report, Failure> {
             })?;
             let root = cli.dir.join(&name);
             if root.exists() {
-                return Err(format!("{} exists already", root.display()).into());
+                let text = format!("{} exists already", root.display());
+                let message = format!("{} exists already", slashes(&root));
+                let diag = Diag::new(root.to_string_lossy(), 0, message);
+                return Err(Failure::new(text, vec![diag]));
             }
             let mut written = Written::default();
             for (path, text) in templates::project(&name, t) {

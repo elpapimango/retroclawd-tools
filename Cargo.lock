@@ -1043,6 +1043,7 @@ version = "0.6.9"
 dependencies = [
  "clap",
  "rc-common",
+ "rc-testkit",
  "rcasm",
 ]
 
@@ -1070,6 +1071,7 @@ dependencies = [
  "clap",
  "png",
  "rc-common",
+ "rc-testkit",
 ]
 
 [[package]]
@@ -1090,6 +1092,8 @@ version = "0.6.9"
 dependencies = [
  "clap",
  "rc-chd",
+ "rc-common",
+ "rc-testkit",
 ]
 
 [[package]]
@@ -1160,6 +1164,7 @@ dependencies = [
  "rc-common",
  "rc-ines",
  "rc-sfc",
+ "rc-testkit",
 ]
 
 [[package]]

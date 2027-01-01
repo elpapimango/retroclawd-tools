@@ -1,6 +1,9 @@
 //! What `info` and `verify` print.
 
 use chd::{Codec, Image};
+use rc_common::json::Json;
+use rc_common::report::strings;
+use std::collections::HashMap;
 use std::fmt::Write;
 
 pub fn hex(bytes: &[u8]) -> String {
@@ -25,6 +28,105 @@ fn printable(data: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(&data[..end]).ok()?;
     (!text.is_empty() && text.chars().all(|c| !c.is_control() || c == '\n'))
         .then(|| text.to_string())
+}
+
+fn codec_names(image: &Image) -> Vec<String> {
+    image
+        .header()
+        .compressors
+        .iter()
+        .filter(|t| **t != [0; 4])
+        .map(|t| {
+            Codec::from_tag(*t).map_or_else(
+                || String::from_utf8_lossy(t).into_owned(),
+                |c| c.name().to_string(),
+            )
+        })
+        .collect()
+}
+
+/// How the hunks are stored: by codec slot, as they are, as another hunk, in the parent.
+#[derive(Default)]
+struct Hunks {
+    counts: [u32; 4],
+    plain: u32,
+    selfs: u32,
+    parents: u32,
+}
+
+fn hunks(image: &Image) -> Hunks {
+    let mut found = Hunks::default();
+    for n in 0..image.hunk_count() {
+        match image.hunk_kind(n) {
+            Some(chd::HunkKind::Codec(slot)) => found.counts[usize::from(slot)] += 1,
+            Some(chd::HunkKind::Plain) => found.plain += 1,
+            Some(chd::HunkKind::SelfRef(_)) => found.selfs += 1,
+            Some(chd::HunkKind::Parent(_)) => found.parents += 1,
+            None => {}
+        }
+    }
+    found
+}
+
+/// A hash, or null where the file has none.
+pub fn hash(bytes: &[u8]) -> Json {
+    if bytes.iter().all(|b| *b == 0) {
+        Json::Null
+    } else {
+        Json::str(hex(bytes))
+    }
+}
+
+/// The facts of [`info`] for `--json`.
+pub fn facts(image: &Image, name: &std::path::Path, verbose: bool) -> Json {
+    let h = image.header();
+    let mut seen: HashMap<[u8; 4], u32> = HashMap::new();
+    let metadata = image.metadata().iter().map(|e| {
+        let next = seen.entry(e.tag).or_default();
+        let index = *next;
+        *next += 1;
+        Json::obj([
+            ("tag", Json::str(String::from_utf8_lossy(&e.tag))),
+            ("index", Json::num(index)),
+            ("bytes", Json::num(e.data.len())),
+            ("text", printable(&e.data).map_or(Json::Null, Json::str)),
+            ("hex", Json::str(hex(&e.data))),
+        ])
+    });
+    let metadata = Json::Arr(metadata.collect());
+    let stored = if verbose {
+        let n = hunks(image);
+        let slots = h.compressors.iter().zip(n.counts);
+        let by_codec = slots.filter(|(t, _)| **t != [0; 4]).map(|(t, count)| {
+            Json::obj([
+                ("codec", Json::str(String::from_utf8_lossy(t))),
+                ("hunks", Json::num(count)),
+            ])
+        });
+        Json::obj([
+            ("codecs", Json::Arr(by_codec.collect())),
+            ("uncompressed", Json::num(n.plain)),
+            ("same_as_another", Json::num(n.selfs)),
+            ("from_parent", Json::num(n.parents)),
+        ])
+    } else {
+        Json::Null
+    };
+    Json::obj([
+        ("file", Json::path(name)),
+        ("version", Json::Num(5)),
+        ("logical_bytes", Json::num(h.logical_bytes)),
+        ("hunk_bytes", Json::num(h.hunk_bytes)),
+        ("hunks", Json::num(image.hunk_count())),
+        ("unit_bytes", Json::num(h.unit_bytes)),
+        ("codecs", strings(codec_names(image))),
+        ("file_bytes", Json::num(image.file_len())),
+        ("sha1", hash(&h.sha1)),
+        ("data_sha1", hash(&h.raw_sha1)),
+        ("parent_sha1", hash(&h.parent_sha1)),
+        ("metadata", metadata),
+        ("stored", stored),
+    ])
 }
 
 /// The report of `info`; `verbose` adds the per-hunk codec statistics.
@@ -54,17 +156,7 @@ pub fn info(image: &Image, name: &str, verbose: bool) -> String {
         "Total Units:  {}",
         grouped(h.logical_bytes.div_ceil(u64::from(h.unit_bytes)))
     );
-    let codecs: Vec<String> = h
-        .compressors
-        .iter()
-        .filter(|t| **t != [0; 4])
-        .map(|t| {
-            Codec::from_tag(*t).map_or_else(
-                || String::from_utf8_lossy(t).into_owned(),
-                |c| c.name().to_string(),
-            )
-        })
-        .collect();
+    let codecs = codec_names(image);
     let _ = writeln!(
         s,
         "Compression:  {}",
@@ -113,17 +205,12 @@ pub fn info(image: &Image, name: &str, verbose: bool) -> String {
         }
     }
     if verbose {
-        let mut counts = [0u32; 4];
-        let (mut plain, mut selfs, mut parents) = (0u32, 0u32, 0u32);
-        for n in 0..image.hunk_count() {
-            match image.hunk_kind(n) {
-                Some(chd::HunkKind::Codec(slot)) => counts[usize::from(slot)] += 1,
-                Some(chd::HunkKind::Plain) => plain += 1,
-                Some(chd::HunkKind::SelfRef(_)) => selfs += 1,
-                Some(chd::HunkKind::Parent(_)) => parents += 1,
-                None => {}
-            }
-        }
+        let Hunks {
+            counts,
+            plain,
+            selfs,
+            parents,
+        } = hunks(image);
         let _ = writeln!(s, "     Hunks  Percent  Name");
         let _ = writeln!(
             s,

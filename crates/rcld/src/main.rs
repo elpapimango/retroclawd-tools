@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use rc_common::json::Json;
 use rc_common::report::{Failure, Report, Tool, Written, strings};
-use rc_common::{Diag, parse_args, read_file, read_text};
+use rc_common::{parse_args, read_file, read_text};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -114,10 +114,7 @@ fn run(cli: Cli) -> Result<Report, Failure> {
             force,
         } => {
             let text = read_text(&path)?;
-            let layout = rcld::layout::parse(&text).map_err(|e| {
-                let diag = Diag::new(path.to_string_lossy(), 0, e);
-                Failure::new(diag.to_string(), vec![diag])
-            })?;
+            let layout = rcld::layout::parse(&text).map_err(|e| Failure::in_file(&path, e))?;
             let base = path
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
