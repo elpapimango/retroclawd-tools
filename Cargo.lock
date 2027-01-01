@@ -1124,6 +1124,7 @@ dependencies = [
  "rc-d81",
  "rc-dsk",
  "rc-g64",
+ "rc-testkit",
  "rc-x68k",
  "rcasm",
 ]
@@ -1171,6 +1172,7 @@ dependencies = [
  "rc-cpc-snapshot",
  "rc-sna-snapshot",
  "rc-szx-snapshot",
+ "rc-testkit",
  "rc-z80",
  "rc-z80-snapshot",
  "rc-zx81-snapshot",
@@ -1186,6 +1188,7 @@ dependencies = [
  "rc-c64-tape",
  "rc-common",
  "rc-dsk",
+ "rc-testkit",
  "rc-zx-tape",
  "rcasm",
  "rcsnap",

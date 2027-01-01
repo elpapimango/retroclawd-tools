@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use rc_common::json::Json;
-use rc_common::write_file;
+use rc_common::report::{self, Failure, Report, Tool, Written, fail, rows, strings};
+use rc_common::{Diag, create_folder, parse_args, read_file};
 use rcdisk::{AddOptions, Disk, FORMATS, ReadOptions};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -17,6 +18,9 @@ use std::process::ExitCode;
         Nothing else overwrites an existing file without --force."
 )]
 struct Cli {
+    /// Print the outcome as one JSON document on standard output.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -97,24 +101,11 @@ enum Command {
         action: HdCommand,
     },
     /// Show the directory.
-    List {
-        image: PathBuf,
-        /// Machine-readable output.
-        #[arg(long)]
-        json: bool,
-    },
+    List { image: PathBuf },
     /// Show facts about the disk: format, name, ID, free blocks.
-    Info {
-        image: PathBuf,
-        #[arg(long)]
-        json: bool,
-    },
+    Info { image: PathBuf },
     /// Check the disk for damage (broken or shared sector chains, a wrong BAM). Exit status 1 on errors.
-    Validate {
-        image: PathBuf,
-        #[arg(long)]
-        json: bool,
-    },
+    Validate { image: PathBuf },
     /// Copy files out of the image.
     Extract {
         image: PathBuf,
@@ -241,44 +232,41 @@ fn parse_u16(text: &str) -> Result<u16, String> {
     rc_common::parse_address(text)
 }
 
-fn fail(message: impl std::fmt::Display) -> ExitCode {
-    rc_common::err(&format!("rcdisk: {message}\n"));
-    ExitCode::from(1)
-}
+const TOOL: Tool = Tool {
+    name: "rcdisk",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 1,
+};
 
-fn open_image(path: &Path) -> Result<Box<dyn Disk>, String> {
-    let bytes = read_image(path)?;
-    rcdisk::open(&path.to_string_lossy(), &bytes).map_err(|e| format!("{}: {e}", path.display()))
+fn open_image(path: &Path) -> Result<Box<dyn Disk>, Failure> {
+    let bytes = read_file(path)?;
+    Ok(rcdisk::open(&path.to_string_lossy(), &bytes)
+        .map_err(|e| format!("{}: {e}", path.display()))?)
 }
 
 /// `.adf` to `.adz` or `.xdf` to `.dim`, or back, byte for byte: `None` when the input and the format are not such a pair.
-fn pack_or_unpack(input: &Path, format: &str) -> Result<Option<Vec<u8>>, String> {
+fn pack_or_unpack(input: &Path, format: &str) -> Result<Option<Vec<u8>>, Failure> {
     let from = input
         .extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase);
     let bytes = match (from.as_deref(), format) {
-        (Some("adf"), "adz") | (Some("adz"), "adf") => read_image(input)?,
+        (Some("adf"), "adz") | (Some("adz"), "adf") => read_file(input)?,
         (Some(from @ "xdf"), "dim") | (Some(from @ "dim"), "xdf") => {
-            return rcdisk::x68k::repack(from, format, &read_image(input)?)
-                .map_err(|e| format!("{}: {e}", input.display()))
-                .map(Some);
+            let packed = rcdisk::x68k::repack(from, format, &read_file(input)?)
+                .map_err(|e| format!("{}: {e}", input.display()))?;
+            return Ok(Some(packed));
         }
         _ => return Ok(None),
     };
     let disk =
         rcdisk::adz::unpack_if_packed(&bytes).map_err(|e| format!("{}: {e}", input.display()))?;
     if format == "adz" {
-        rcdisk::adz::pack(&disk)
-            .map_err(|e| format!("{}: {e}", input.display()))
-            .map(Some)
+        let packed = rcdisk::adz::pack(&disk).map_err(|e| format!("{}: {e}", input.display()))?;
+        Ok(Some(packed))
     } else {
         Ok(Some(disk))
     }
-}
-
-fn read_image(path: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 
 fn format_for(path: &Path, given: &Option<String>) -> Result<String, String> {
@@ -309,15 +297,16 @@ fn format_for(path: &Path, given: &Option<String>) -> Result<String, String> {
 
 /// Where a changed image goes: back to IMAGE (replacing it atomically) or to a new file.
 fn save(
+    written: &mut Written,
     disk: &dyn Disk,
     image: &Path,
     output: &Option<PathBuf>,
     force: bool,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     let bytes = disk.to_bytes();
     match output {
-        Some(out) => write_file(out, &bytes, force),
-        None => write_file(image, &bytes, true),
+        Some(out) => written.write(out, &bytes, force),
+        None => written.write(image, &bytes, true),
     }
 }
 
@@ -343,20 +332,19 @@ fn files_json(disk: &dyn Disk) -> Json {
 }
 
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
-        Ok(code) => code,
-        Err(e) => fail(e),
-    }
+    let cli = parse_args!(Cli, TOOL, std::env::args_os());
+    TOOL.finish(cli.json, run(cli))
 }
 
-fn read_hard_disk(path: &Path) -> Result<rcdisk::hd::HardDisk, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    rcdisk::hd::HardDisk::parse(bytes).map_err(|e| format!("{}: {e}", path.display()))
+fn read_hard_disk(path: &Path) -> Result<rcdisk::hd::HardDisk, Failure> {
+    let bytes = read_file(path)?;
+    Ok(rcdisk::hd::HardDisk::parse(bytes).map_err(|e| format!("{}: {e}", path.display()))?)
 }
 
-fn run_hd(action: HdCommand) -> Result<ExitCode, String> {
+fn run_hd(action: HdCommand, json: bool) -> Result<Json, Failure> {
     use rcdisk::hd::{HardDisk, SECTOR, parse_size, safe_file_name};
-    match action {
+    let mut written = Written::default();
+    Ok(match action {
         HdCommand::New {
             out,
             size,
@@ -369,16 +357,44 @@ fn run_hd(action: HdCommand) -> Result<ExitCode, String> {
                 None => total.saturating_sub(1),
             };
             let disk = HardDisk::create(total, part)?;
-            write_file(&out, disk.bytes(), force)?;
+            written.write(&out, disk.bytes(), force)?;
             rc_common::err(&format!(
                 "rcdisk: {} ({} sectors, one partition of {} sectors)\n",
                 out.display(),
                 total,
                 part
             ));
+            written.with([
+                ("sectors", Json::num(total)),
+                ("partition_sectors", Json::num(part)),
+            ])
         }
         HdCommand::List { image, partition } => {
             let disk = read_hard_disk(&image)?;
+            if json {
+                let partitions = disk.partitions()?;
+                let partitions = partitions.iter().enumerate().map(|(i, p)| {
+                    Json::obj([
+                        ("index", Json::num(i)),
+                        ("id", Json::str(p.id_text())),
+                        ("start_sector", Json::num(p.start)),
+                        ("sectors", Json::num(p.size)),
+                        ("bootable", Json::Bool(p.flag & 0x80 != 0)),
+                    ])
+                });
+                let files = disk.list(partition)?.into_iter().map(|e| {
+                    Json::obj([
+                        ("name", Json::str(e.name)),
+                        ("size", Json::num(e.size)),
+                        ("directory", Json::Bool(e.directory)),
+                    ])
+                });
+                return Ok(Json::obj([
+                    ("partitions", Json::Arr(partitions.collect())),
+                    ("partition", Json::num(partition)),
+                    ("files", Json::Arr(files.collect())),
+                ]));
+            }
             for (i, p) in disk.partitions()?.iter().enumerate() {
                 rc_common::out(&format!(
                     "partition {i}: {} start {} size {} sectors{}\n",
@@ -395,6 +411,7 @@ fn run_hd(action: HdCommand) -> Result<ExitCode, String> {
             for e in disk.list(partition)? {
                 rc_common::out(&format!("{:<12} {:>10}\n", e.name, e.size));
             }
+            Json::Null
         }
         HdCommand::Add {
             image,
@@ -405,15 +422,15 @@ fn run_hd(action: HdCommand) -> Result<ExitCode, String> {
             output,
         } => {
             if files.is_empty() {
-                return Err("no files to add".to_string());
+                return fail("no files to add".to_string());
             }
             if name.is_some() && files.len() != 1 {
-                return Err("--name works with a single file".to_string());
+                return fail("--name works with a single file".to_string());
             }
             let mut disk = read_hard_disk(&image)?;
+            let mut names = Vec::new();
             for f in &files {
-                let data =
-                    std::fs::read(f).map_err(|e| format!("cannot read {}: {e}", f.display()))?;
+                let data = read_file(f)?;
                 let on_disk = match &name {
                     Some(n) => n.clone(),
                     None => f
@@ -428,11 +445,13 @@ fn run_hd(action: HdCommand) -> Result<ExitCode, String> {
                     f.display(),
                     data.len()
                 ));
+                names.push(on_disk);
             }
             match output {
-                Some(o) => write_file(&o, disk.bytes(), false)?,
-                None => write_file(&image, disk.bytes(), true)?,
+                Some(o) => written.write(&o, disk.bytes(), false)?,
+                None => written.write(&image, disk.bytes(), true)?,
             }
+            written.with([("names", strings(names))])
         }
         HdCommand::Extract {
             image,
@@ -452,35 +471,54 @@ fn run_hd(action: HdCommand) -> Result<ExitCode, String> {
                 names
             };
             let dir = dir.unwrap_or_else(|| PathBuf::from("."));
-            std::fs::create_dir_all(&dir)
-                .map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
+            std::fs::create_dir_all(&dir).map_err(|e| {
+                let text = format!("cannot make {}: {e}", dir.display());
+                Failure::about(&dir, report::CANNOT_WRITE, text)
+            })?;
             for n in &wanted {
                 let file = safe_file_name(n)?;
                 let data = disk.read(partition, file)?;
-                write_file(&dir.join(file), &data, force)?;
+                written.write(&dir.join(file), &data, force)?;
                 rc_common::err(&format!("rcdisk: {file} ({} bytes)\n", data.len()));
             }
+            written.with([("names", strings(wanted))])
         }
-    }
-    Ok(ExitCode::SUCCESS)
+    })
 }
 
-fn run_backup(action: BackupCommand) -> Result<ExitCode, String> {
+fn run_backup(action: BackupCommand, json: bool) -> Result<Json, Failure> {
     use rcdisk::backup::{self, Kind};
-    match action {
+    let mut written = Written::default();
+    Ok(match action {
         BackupCommand::New { kind, out, force } => {
             let bytes = backup::new(Kind::parse(&kind)?);
-            write_file(&out, &bytes, force)?;
+            written.write(&out, &bytes, force)?;
             rc_common::err(&format!(
                 "rcdisk: {} ({} bytes, formatted)\n",
                 out.display(),
                 bytes.len()
             ));
+            written.with([])
         }
         BackupCommand::Info { file } => {
-            let bytes =
-                std::fs::read(&file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+            let bytes = read_file(&file)?;
             let i = backup::info(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+            if json {
+                return Ok(Json::obj([
+                    (
+                        "kind",
+                        Json::str(match i.kind {
+                            Kind::MegaCd => "mcd",
+                            Kind::PcEngine => "pce",
+                        }),
+                    ),
+                    ("size", Json::num(i.size)),
+                    ("formatted", Json::Bool(i.formatted)),
+                    ("data_bytes", Json::num(i.data_bytes)),
+                    ("free_blocks", i.free_blocks.map_or(Json::Null, Json::num)),
+                    ("free_bytes", i.free_bytes.map_or(Json::Null, Json::num)),
+                ]));
+            }
             let mut t = format!(
                 "kind:       {}\nsize:       {} bytes\nformatted:  {}\nsaved data: {} non-zero bytes (entries are not parsed)\n",
                 if i.kind == Kind::MegaCd {
@@ -501,35 +539,46 @@ fn run_backup(action: BackupCommand) -> Result<ExitCode, String> {
                 t.push_str(&format!("free bytes: {f}\n"));
             }
             rc_common::out(&t);
+            Json::Null
         }
-    }
-    Ok(ExitCode::SUCCESS)
+    })
 }
 
-fn run(cli: Cli) -> Result<ExitCode, String> {
-    match cli.command {
-        Command::Backup { action } => return run_backup(action),
-        Command::Hd { action } => return run_hd(action),
+fn run(cli: Cli) -> Result<Report, Failure> {
+    let json = cli.json;
+    let mut written = Written::default();
+    let result = match cli.command {
+        Command::Backup { action } => run_backup(action, json)?,
+        Command::Hd { action } => run_hd(action, json)?,
         Command::Formats => {
-            for (name, text) in FORMATS {
-                rc_common::out(&format!("{name:<8} {text}\n"));
+            let more = [
+                ("g64", "read only (converts to d64)"),
+                ("atr", "raw sectors only; unformatted 128/256-byte creation"),
+            ];
+            let all = FORMATS.iter().chain(&more);
+            if !json {
+                for (name, text) in all.clone() {
+                    rc_common::out(&format!("{name:<8} {text}\n"));
+                }
             }
-            rc_common::out("g64      read only (converts to d64)\n");
-            rc_common::out("atr      raw sectors only; unformatted 128/256-byte creation\n");
+            let all = all.map(|(name, text)| {
+                Json::obj([
+                    ("name", Json::str(*name)),
+                    ("description", Json::str(*text)),
+                ])
+            });
+            Json::obj([("formats", Json::Arr(all.collect()))])
         }
-        Command::List { image, json } => {
+        Command::List { image } => {
             let disk = open_image(&image)?;
             if json {
-                rc_common::out(
-                    &Json::obj([
-                        ("format", Json::str(disk.format())),
-                        ("name", Json::str(disk.label().0)),
-                        ("id", Json::str(disk.label().1)),
-                        ("files", files_json(disk.as_ref())),
-                        ("free_blocks", Json::Num(disk.free_blocks() as i64)),
-                    ])
-                    .pretty(),
-                );
+                Json::obj([
+                    ("format", Json::str(disk.format())),
+                    ("name", Json::str(disk.label().0)),
+                    ("id", Json::str(disk.label().1)),
+                    ("files", files_json(disk.as_ref())),
+                    ("free_blocks", Json::Num(disk.free_blocks() as i64)),
+                ])
             } else {
                 let plain = matches!(
                     disk.format().as_str(),
@@ -552,7 +601,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         "KB"
                     };
                     rc_common::out(&format!("{} {unit} free.\n", disk.free_blocks()));
-                    return Ok(ExitCode::SUCCESS);
+                    return Ok(Json::Null.into());
                 }
                 let (name, id) = disk.label();
                 rc_common::out(&format!("0 \"{name:<16}\" {id}\n"));
@@ -566,46 +615,27 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     rc_common::out(&format!("{:<5}{quoted:<19}{}{flags}\n", f.blocks, f.kind));
                 }
                 rc_common::out(&format!("{} blocks free.\n", disk.free_blocks()));
+                Json::Null
             }
         }
-        Command::Info { image, json } => {
-            let bytes = read_image(&image)?;
-            let rows = if rcdisk::sniff(&image.to_string_lossy(), &bytes)? == "atr" {
+        Command::Info { image } => {
+            let bytes = read_file(&image)?;
+            let facts = if rcdisk::sniff(&image.to_string_lossy(), &bytes)? == "atr" {
                 rcdisk::atari::info(&bytes)?
             } else {
                 rcdisk::open(&image.to_string_lossy(), &bytes)?.info()
             };
-            if json {
-                rc_common::out(
-                    &Json::Obj(rows.into_iter().map(|(k, v)| (k, Json::Str(v))).collect()).pretty(),
-                );
-            } else {
-                for (k, v) in rows {
+            if !json {
+                for (k, v) in &facts {
                     rc_common::out(&format!("{k:<20}{v}\n"));
                 }
             }
+            rows(facts)
         }
-        Command::Validate { image, json } => {
+        Command::Validate { image } => {
             let disk = open_image(&image)?;
             let check = disk.check();
-            if json {
-                rc_common::out(
-                    &Json::obj([
-                        ("ok", Json::Bool(check.errors.is_empty())),
-                        ("files", Json::Num(check.files as i64)),
-                        ("free_blocks", Json::Num(check.free_blocks as i64)),
-                        (
-                            "errors",
-                            Json::Arr(check.errors.iter().cloned().map(Json::Str).collect()),
-                        ),
-                        (
-                            "warnings",
-                            Json::Arr(check.warnings.iter().cloned().map(Json::Str).collect()),
-                        ),
-                    ])
-                    .pretty(),
-                );
-            } else {
+            if !json {
                 for e in &check.errors {
                     rc_common::out(&format!("error: {e}\n"));
                 }
@@ -621,9 +651,26 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     check.warnings.len()
                 ));
             }
-            if !check.errors.is_empty() {
-                return Ok(ExitCode::from(1));
-            }
+            let file = image.to_string_lossy();
+            let errors = check
+                .errors
+                .iter()
+                .map(|e| Diag::new(&*file, 0, e).with_code(report::DISK_DAMAGE));
+            let warnings = check
+                .warnings
+                .iter()
+                .map(|w| Diag::warning(&*file, 0, w).with_code(report::DISK_SUSPECT));
+            return Ok(Report {
+                exit: u8::from(!check.errors.is_empty()),
+                diags: errors.chain(warnings).collect(),
+                result: Json::obj([
+                    ("ok", Json::Bool(check.errors.is_empty())),
+                    ("files", Json::num(check.files)),
+                    ("free_blocks", Json::num(check.free_blocks)),
+                    ("errors", strings(check.errors)),
+                    ("warnings", strings(check.warnings)),
+                ]),
+            });
         }
         Command::Extract {
             image,
@@ -637,15 +684,13 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         } => {
             if let Some(sector) = sector {
                 if !names.is_empty() || dir.is_some() || keep_header {
-                    return Err(
-                        "--sector cannot be combined with names, --dir or --keep-header".into(),
-                    );
+                    return fail("--sector cannot be combined with names, --dir or --keep-header");
                 }
                 let out = output.ok_or("--sector requires -o FILE")?;
-                let bytes = read_image(&image)?;
+                let bytes = read_file(&image)?;
                 let raw = rcdisk::atari::extract_sectors(&bytes, sector, count.unwrap_or(1))?;
-                write_file(&out, &raw, force)?;
-                return Ok(ExitCode::SUCCESS);
+                written.write(&out, &raw, force)?;
+                return Ok(written.with([]).into());
             }
             let disk = open_image(&image)?;
             let patterns = if names.is_empty() {
@@ -657,21 +702,22 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             for p in &patterns {
                 match disk.read(p, &ReadOptions { keep_header }) {
                     Ok(found) => taken.extend(found),
-                    Err(e) if names_were_given(&patterns) => return Err(e),
+                    Err(e) if names_were_given(&patterns) => return fail(e),
                     Err(_) => {}
                 }
             }
             if taken.is_empty() {
-                return Err("the disk has no files".to_string());
+                return fail("the disk has no files".to_string());
             }
+            let names = strings(taken.iter().map(|f| f.name.clone()));
             if let Some(out) = output {
                 if taken.len() != 1 {
-                    return Err(format!(
+                    return fail(format!(
                         "-o takes one file, {} matched; use -d",
                         taken.len()
                     ));
                 }
-                write_file(&out, &taken[0].data, force)?;
+                written.write(&out, &taken[0].data, force)?;
                 rc_common::err(&format!(
                     "rcdisk: {} -> {} ({} bytes)\n",
                     taken[0].name,
@@ -680,8 +726,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 ));
             } else {
                 let dir = dir.unwrap_or_else(|| PathBuf::from("."));
-                std::fs::create_dir_all(&dir)
-                    .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+                create_folder(&dir)?;
                 let mut used = std::collections::HashSet::new();
                 for f in taken {
                     // Two files may map to one host name; keep both.
@@ -694,7 +739,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         n += 1;
                     }
                     let path = dir.join(&file_name);
-                    write_file(&path, &f.data, force)?;
+                    written.write(&path, &f.data, force)?;
                     rc_common::err(&format!(
                         "rcdisk: {} -> {} ({} bytes)\n",
                         f.name,
@@ -703,6 +748,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     ));
                 }
             }
+            written.with([("names", names)])
         }
         Command::Add {
             image,
@@ -728,27 +774,27 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     || entry.is_some()
                     || replace
                 {
-                    return Err("--sector takes one raw file, without filesystem options".into());
+                    return fail("--sector takes one raw file, without filesystem options");
                 }
-                let bytes = read_image(&image)?;
-                let raw = read_image(&files[0])?;
+                let bytes = read_file(&image)?;
+                let raw = read_file(&files[0])?;
                 let changed = rcdisk::atari::insert_sectors(&bytes, sector, &raw)?;
                 match output {
-                    Some(out) => write_file(&out, &changed, force)?,
-                    None => write_file(&image, &changed, true)?,
+                    Some(out) => written.write(&out, &changed, force)?,
+                    None => written.write(&image, &changed, true)?,
                 }
-                return Ok(ExitCode::SUCCESS);
+                return Ok(written.with([]).into());
             }
             if files.is_empty() {
-                return Err("no files to add".to_string());
+                return fail("no files to add".to_string());
             }
             if name.is_some() && files.len() != 1 {
-                return Err("--name works with a single file".to_string());
+                return fail("--name works with a single file".to_string());
             }
             let mut disk = open_image(&image)?;
+            let mut names = Vec::new();
             for f in &files {
-                let data =
-                    std::fs::read(f).map_err(|e| format!("cannot read {}: {e}", f.display()))?;
+                let data = read_file(f)?;
                 let opts = AddOptions {
                     name: name.clone(),
                     kind: kind.clone(),
@@ -764,8 +810,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                     f.display(),
                     data.len()
                 ));
+                names.push(stored);
             }
-            save(disk.as_ref(), &image, &output, force)?;
+            save(&mut written, disk.as_ref(), &image, &output, force)?;
+            written.with([("names", strings(names))])
         }
         Command::Rm {
             image,
@@ -774,15 +822,18 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             force,
         } => {
             if names.is_empty() {
-                return Err("no names to delete".to_string());
+                return fail("no names to delete".to_string());
             }
             let mut disk = open_image(&image)?;
+            let mut deleted = Vec::new();
             for n in &names {
                 for removed in disk.remove(n)? {
                     rc_common::err(&format!("rcdisk: deleted \"{removed}\"\n"));
+                    deleted.push(removed);
                 }
             }
-            save(disk.as_ref(), &image, &output, force)?;
+            save(&mut written, disk.as_ref(), &image, &output, force)?;
+            written.with([("deleted", strings(deleted))])
         }
         Command::Rename {
             image,
@@ -793,8 +844,9 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         } => {
             let mut disk = open_image(&image)?;
             disk.rename(&old, &new)?;
-            save(disk.as_ref(), &image, &output, force)?;
+            save(&mut written, disk.as_ref(), &image, &output, force)?;
             rc_common::err(&format!("rcdisk: \"{old}\" is now \"{new}\"\n"));
+            written.with([("old", Json::str(old)), ("new", Json::str(new))])
         }
         Command::Create {
             output,
@@ -808,23 +860,24 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             let format = format_for(&output, &format)?;
             if format == "atr" {
                 if name.is_some() || id.is_some() {
-                    return Err("ATR raw creation has no filesystem name or ID".into());
+                    return fail("ATR raw creation has no filesystem name or ID");
                 }
                 let bytes =
                     rcdisk::atari::create(sectors.unwrap_or(720), sector_size.unwrap_or(128))?;
-                write_file(&output, &bytes, force)?;
-                return Ok(ExitCode::SUCCESS);
+                written.write(&output, &bytes, force)?;
+                return Ok(written.with([("format", Json::str(format))]).into());
             }
             if sectors.is_some() || sector_size.is_some() {
-                return Err("--sectors and --sector-size apply only to ATR".into());
+                return fail("--sectors and --sector-size apply only to ATR");
             }
             let disk = rcdisk::create(&format, name.as_deref(), id.as_deref())?;
-            write_file(&output, &disk.to_bytes(), force)?;
+            written.write(&output, &disk.to_bytes(), force)?;
             rc_common::err(&format!(
                 "rcdisk: created {} ({})\n",
                 output.display(),
                 disk.description()
             ));
+            written.with([("format", Json::str(disk.format()))])
         }
         Command::Boot {
             image,
@@ -834,17 +887,16 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         } => {
             let disk = open_image(&image)?;
             if !disk.format().starts_with("st") {
-                return Err(format!(
+                return fail(format!(
                     "{}: boot code is for Atari ST disks (.st)",
                     image.display()
                 ));
             }
-            let program =
-                std::fs::read(&code).map_err(|e| format!("cannot read {}: {e}", code.display()))?;
+            let program = read_file(&code)?;
             let bytes = rcdisk::st::with_boot_code(&disk.to_bytes(), &program)?;
             match &output {
-                Some(out) => write_file(out, &bytes, force)?,
-                None => write_file(&image, &bytes, true)?,
+                Some(out) => written.write(out, &bytes, force)?,
+                None => written.write(&image, &bytes, true)?,
             }
             rc_common::err(&format!(
                 "rcdisk: {} is bootable ({} bytes of code)
@@ -852,6 +904,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 image.display(),
                 program.len()
             ));
+            written.with([("code_bytes", Json::num(program.len()))])
         }
         Command::Convert {
             input,
@@ -862,18 +915,20 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             let format = format_for(&output, &to)?;
             if let Some(packed) = pack_or_unpack(&input, &format)? {
                 // an Amiga disk packs and unpacks as the bytes it is, whatever is on it (a game disk has no DOS file system)
-                write_file(&output, &packed, force)?;
+                written.write(&output, &packed, force)?;
                 rc_common::err(&format!(
                     "rcdisk: {} -> {} ({format}, {} bytes)",
                     input.display(),
                     output.display(),
                     packed.len()
                 ));
-                return Ok(ExitCode::SUCCESS);
+                return Ok(written
+                    .with([("format", Json::str(format)), ("notes", Json::Arr(vec![]))])
+                    .into());
             }
             let source = open_image(&input)?;
             let (disk, notes) = rcdisk::convert(source.as_ref(), &format)?;
-            write_file(&output, &disk.to_bytes(), force)?;
+            written.write(&output, &disk.to_bytes(), force)?;
             for n in &notes {
                 rc_common::err(&format!("rcdisk: note: {n}\n"));
             }
@@ -884,9 +939,13 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 output.display(),
                 disk.description()
             ));
+            written.with([
+                ("format", Json::str(disk.format())),
+                ("notes", strings(notes)),
+            ])
         }
-    }
-    Ok(ExitCode::SUCCESS)
+    };
+    Ok(result.into())
 }
 
 fn names_were_given(patterns: &[String]) -> bool {

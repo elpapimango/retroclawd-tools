@@ -27,4 +27,5 @@ z80.workspace = true
 clap.workspace = true
 
 [dev-dependencies]
+rc-testkit = { path = "../rc-testkit" }
 rcasm = { path = "../rcasm", version = "0.6.9" }

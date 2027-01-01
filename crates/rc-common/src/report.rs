@@ -119,6 +119,11 @@ impl From<&str> for Failure {
     }
 }
 
+/// `Err` of a message, whatever the function returns otherwise.
+pub fn fail<T>(problem: impl Into<Failure>) -> Result<T, Failure> {
+    Err(problem.into())
+}
+
 /// Problems in source files, one a line.
 impl From<Vec<Diag>> for Failure {
     fn from(diags: Vec<Diag>) -> Self {
@@ -179,6 +184,11 @@ impl Written {
     pub fn with(self, facts: impl IntoIterator<Item = (&'static str, Json)>) -> Json {
         Json::obj(facts.into_iter().chain([("written", Json::Arr(self.0))]))
     }
+}
+
+/// Name and value pairs as an object.
+pub fn rows(rows: impl IntoIterator<Item = (String, String)>) -> Json {
+    Json::Obj(rows.into_iter().map(|(k, v)| (k, Json::Str(v))).collect())
 }
 
 /// An array of strings.
