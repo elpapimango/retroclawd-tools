@@ -53,6 +53,20 @@ pub const ALL: &[Template] = &[
         extra_sources: &[],
     },
     Template {
+        machine: "gameboy",
+        source_name: "main.asm",
+        source: ".org $0150                 ; behind the cartridge header, which rcld writes\nstart:  di\n        ld sp,STACK\nblank:  ldh a,(rLY)         ; the display may be switched off in the vertical blank only\n        cp 144\n        jr nz,blank\n        xor a\n        ldh (rLCDC),a\n        ld hl,VRAM          ; tile 0: stripes\n        ld b,8\nstripe: ld a,$F0\n        ld (hl+),a\n        ld (hl+),a\n        dec b\n        jr nz,stripe\n        ld hl,MAP0          ; the whole background is tile 0\n        ld bc,$0400\nclear:  xor a\n        ld (hl+),a\n        dec bc\n        ld a,b\n        or c\n        jr nz,clear\n        ld a,%11100100      ; colour 0 white to colour 3 black\n        ldh (rBGP),a\n        ld a,$91            ; display on, tiles at $8000, background on\n        ldh (rLCDC),a\nforever: jr forever\n",
+        layout: "machine = \"gameboy\"\nentry = \"start\"\n",
+        extra_sources: &[],
+    },
+    Template {
+        machine: "gameboy-color",
+        source_name: "main.asm",
+        source: ".org $0150                 ; behind the cartridge header, which rcld writes\nstart:  di\n        ld sp,STACK\nblank:  ldh a,(rLY)         ; the display may be switched off in the vertical blank only\n        cp 144\n        jr nz,blank\n        xor a\n        ldh (rLCDC),a\n        ld hl,VRAM          ; tile 0: stripes\n        ld b,8\nstripe: ld a,$F0\n        ld (hl+),a\n        ld (hl+),a\n        dec b\n        jr nz,stripe\n        ld hl,MAP0          ; the whole background is tile 0\n        ld bc,$0400\nclear:  xor a\n        ld (hl+),a\n        dec bc\n        ld a,b\n        or c\n        jr nz,clear\n        ld a,$80            ; palette 0 from its first byte\n        ldh (rBCPS),a\n        ld hl,palette\n        ld b,8\ncolour: ld a,(hl+)\n        ldh (rBCPD),a\n        dec b\n        jr nz,colour\n        ld a,$91            ; display on, tiles at $8000, background on\n        ldh (rLCDC),a\nforever: jr forever\npalette: .word RED,GREEN,WHITE,BLUE\n",
+        layout: "machine = \"gameboy-color\"\nentry = \"start\"\n",
+        extra_sources: &[],
+    },
+    Template {
         machine: "c128",
         source_name: "main.asm",
         // the code follows the 12-byte BASIC line `10 SYS 7181` at $1C01

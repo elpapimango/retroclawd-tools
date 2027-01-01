@@ -33,11 +33,12 @@ else overwrites an existing file without `--force`. Block numbers start at 1, as
 | ZX81 `.p`, `.81`, `.p81` | one program: `list` / `info` show the system variables and BASIC lines, `validate` checks that E_LINE matches the data, `extract` writes `<name>.p`. No pulse-level tape image |
 | Commodore `.t64` | `list`, `info`, `extract` (each program becomes a `.prg` with its load address) |
 | Commodore `.tap` | `info` only: version, video standard, pulse count, playing time, pulse range. The recording is a stream of pulses, not blocks; decoding the bits needs the KERNAL's or a turbo loader's timing, and is not done |
+| MSX `.cas` | `list` shows names and data, `extract` writes `.bin` (with `$FE` and the addresses, as `BSAVE` on a disk), `.bas` (tokenised, with the disk's `$FF`) and `.txt`; `add` writes all three |
 | VIC-20 `.tap` v0/v1, platform 1 | `info`/`list` describe regional full pulses; `validate` checks structure; `convert` normalizes exact durations; `from-prg` creates a KERNAL cassette |
 | C16/Plus4 `.tap` version 2 | `info` (also `list`) describes half-waves; `validate` checks structure; `convert INPUT OUTPUT.tap` writes a canonical version-2 copy without changing exact half-wave duration/order |
 
 The kind is recognised from the content (`ZXTape!`, `C64-TAPE-RAW`, `C16-TAPE-RAW`), and a `.tap` that is none of these is read as a
-Spectrum `.tap`. `.cas` is told by its `FUJI` chunk, `.p`, `.81` and `.p81` by their extension.
+Spectrum `.tap`. An Atari `.cas` is told by its `FUJI` chunk, any other is an MSX one, `.p`, `.81` and `.p81` by their extension.
 
 ### VIC-20 KERNAL recordings
 
@@ -159,3 +160,14 @@ bytes, at the normal speed (`SPEED WRITE 0`). The name is the file name in upper
 
 Checked on 2026-12-24 with the original CPC 464 and CPC 6128 ROMs in the emulator: the records are those `SAVE` wrote there, byte for
 byte, and both machines load and run a program of three blocks (`tests/emulator.rs`). Not tried on a real CPC.
+
+## MSX tapes
+
+```
+rctape add game.cas game.bin --load 0xC000 --entry 0xC010     # BLOAD"CAS:",R
+rctape add game.cas loader.bas --type basic                   # tokenised; CLOAD
+rctape add game.cas listing.txt --type ascii                  # LOAD"CAS:",R
+```
+
+The tape is made if it does not exist, and added to if it does. A `.bin` that starts with `$FE` and a `.bas` that starts with `$FF` (the headers MSX
+disks use) bring their own type and addresses. The name is the file name in upper case, 6 characters at most, or `--name`.

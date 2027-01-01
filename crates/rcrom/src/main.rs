@@ -8,11 +8,11 @@ use std::process::ExitCode;
 #[command(
     name = "rcrom",
     version,
-    about = "Look inside Mega Drive, PC Engine, Master System, NES, SNES and Atari console ROM images, and fix Sega checksums",
-    long_about = "Look inside Mega Drive, PC Engine, Master System, NES, SNES and Atari console ROM images, and fix Sega checksums.\n\n\
+    about = "Look inside Mega Drive, PC Engine, Master System, NES, SNES, Game Boy and Atari console ROM images, and fix Sega and Game Boy checksums",
+    long_about = "Look inside Mega Drive, PC Engine, Master System, NES, SNES, Game Boy and Atari console ROM images, and fix Sega and Game Boy checksums.\n\n\
         Mega Drive: the header (titles, serial, region, ranges, SRAM, checksum), the checksum repair and the Super Magic Drive \
         .smd interleave. PC Engine HuCards: size, banks, copier header, reset vector. Master System and Game Gear: the TMR SEGA header and its \
-        checksum. Atari 2600, 5200, 7800 (.a78) and Lynx (.lnx, BS93): what is in them, and adding or removing headers.\n\n\
+        checksum. Game Boy: the header, the logo and both checksums. Atari 2600, 5200, 7800 (.a78) and Lynx (.lnx, BS93): what is in them, and adding or removing headers.\n\n\
         The kind of a file is decided by its content, then by its extension. Nothing overwrites an existing file without --force."
 )]
 struct Cli {
@@ -24,7 +24,7 @@ struct Cli {
 enum Command {
     /// Show what is in the ROM.
     Info { file: PathBuf },
-    /// Mega Drive, Master System: write the correct checksum into the header (a copy with -o, else in place).
+    /// Mega Drive, Master System, Game Boy: write the correct checksum into the header (a copy with -o, else in place).
     Fix {
         file: PathBuf,
         #[arg(long, short = 'o')]
@@ -83,13 +83,14 @@ fn run(cli: Cli) -> Result<(), String> {
         Command::Info { file } => {
             let bytes = read(&file)?;
             let kind = rcrom::detect(&bytes, &ext(&file))
-                .ok_or("not a Mega Drive, PC Engine, NES or Super Nintendo ROM image")?;
+                .ok_or("not a ROM image I know (Mega Drive, PC Engine, Master System, NES, Super Nintendo, Game Boy, Atari)")?;
             let info = match kind {
                 "md-smd" => md::info(&md::deinterleave(&bytes)?, true)?,
                 "md" => md::info(&bytes, false)?,
                 "nes" => rcrom::nes::info(&bytes)?,
                 "snes" => rcrom::snes::info(&bytes)?,
                 "sms" => rcrom::sms::info(&bytes),
+                "gb" => rcrom::gb::info(&bytes),
                 "atari" => atari::info(&bytes, &ext(&file)),
                 _ => pce::info(&bytes),
             };
@@ -119,6 +120,23 @@ fn run(cli: Cli) -> Result<(), String> {
                 write_file(target, &bytes, force || output.is_none())?;
                 rc_common::out(&format!(
                     "checksum ${old:04X} -> ${new:04X}; wrote {}\n",
+                    target.display()
+                ));
+                return Ok(());
+            }
+            if rcrom::detect(&bytes, &ext(&file)) == Some("gb") {
+                if rom_end {
+                    return Err("--rom-end is for Mega Drive headers".to_string());
+                }
+                let (old, new) = rcrom::gb::fix(&mut bytes)?;
+                let target = output.as_ref().unwrap_or(&file);
+                write_file(target, &bytes, force || output.is_none())?;
+                rc_common::out(&format!(
+                    "header checksum ${:02X} -> ${:02X}, ROM checksum ${:04X} -> ${:04X}; wrote {}\n",
+                    old.0,
+                    new.0,
+                    old.1,
+                    new.1,
                     target.display()
                 ));
                 return Ok(());

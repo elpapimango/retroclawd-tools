@@ -25,6 +25,8 @@ pub enum Cpu {
     Sh2,
     /// The NEC V30 and V35.
     V30,
+    /// The Game Boy's processor.
+    Sm83,
 }
 
 impl Cpu {
@@ -38,6 +40,7 @@ impl Cpu {
             "spc700" | "spc" | "snes-apu" => Some(Cpu::Spc700),
             "sh2" | "sh-2" | "sh7604" | "sh7095" => Some(Cpu::Sh2),
             "v30" | "v35" | "v20" | "v25" | "upd70116" | "upd70330" => Some(Cpu::V30),
+            "sm83" | "lr35902" | "gbz80" | "gameboy" => Some(Cpu::Sm83),
             _ => None,
         }
     }
@@ -68,6 +71,7 @@ impl Cpu {
             Cpu::Spc700 => "spc700",
             Cpu::Sh2 => "sh2",
             Cpu::V30 => "v30",
+            Cpu::Sm83 => "sm83",
         }
     }
 
@@ -83,6 +87,7 @@ impl Cpu {
             Cpu::Spc700 => crate::spc700::is_mnemonic(&upper),
             Cpu::Sh2 => crate::sh2::is_mnemonic(&upper),
             Cpu::V30 => crate::v30::is_mnemonic(&upper),
+            Cpu::Sm83 => crate::sm83::is_mnemonic(&upper),
         }
     }
 }
@@ -144,6 +149,7 @@ pub fn encode(cpu: Cpu, mnemonic: &str, operand: &str, site: &Site) -> Result<En
         Cpu::Spc700 => crate::spc700::encode(mnemonic, operand, site),
         Cpu::Sh2 => crate::sh2::encode(mnemonic, operand, site),
         Cpu::V30 => crate::v30::encode(mnemonic, operand, site),
+        Cpu::Sm83 => crate::sm83::encode(mnemonic, operand, site),
     }
 }
 

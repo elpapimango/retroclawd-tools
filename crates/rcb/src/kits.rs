@@ -34,6 +34,16 @@ pub const ALL: &[Kit] = &[
         text: include_str!("../kits/msx.inc"),
     },
     Kit {
+        machine: "gameboy",
+        about: "hardware registers, memory",
+        text: include_str!("../kits/gameboy.inc"),
+    },
+    Kit {
+        machine: "gameboy-color",
+        about: "hardware registers, memory, colours",
+        text: include_str!("../kits/gameboy-color.inc"),
+    },
+    Kit {
         machine: "c128",
         about: "VIC-IIe, SID, CIAs, VDC and MMU ports, KERNAL calls",
         text: include_str!("../kits/c128.inc"),

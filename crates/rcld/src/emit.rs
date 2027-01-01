@@ -434,6 +434,45 @@ fn z80_cartridge(c: &mut Ctx, base: u16, header: fn(u16) -> Vec<u8>) -> Result<M
     Ok(Made { bytes, pieces })
 }
 
+/// A Game Boy cartridge of 32 KiB. A program with nothing in `$0100-$014F` gets the header and its checksums; one that puts something
+/// there brings its own, which is left as it is.
+fn game_boy_cartridge(c: &mut Ctx) -> Result<Made, String> {
+    const HEADER: u16 = 0x100;
+    let own = c
+        .user
+        .iter()
+        .any(|p| u32::from(p.start) < rcrom::gb::HEADER_END as u32 && p.end() > HEADER.into());
+    let mut pieces = c.user.clone();
+    if !own {
+        let (entry, _) = c.need_entry("the cartridge")?;
+        let o = &c.layout.options;
+        let header = rcrom::gb::header(&rcrom::gb::Header {
+            entry,
+            title: o.title.clone().unwrap_or_else(|| c.name.clone()),
+            color: c.layout.machine == Machine::GameBoyColor,
+            board: o.cart_type.unwrap_or(0),
+            ram_size: o.ram_size.unwrap_or(0),
+            version: o.version.unwrap_or(0),
+        });
+        pieces.push(Piece {
+            name: "cartridge header".to_string(),
+            start: HEADER,
+            bytes: header.to_vec(),
+        });
+    }
+    let pieces = c.checked(pieces)?;
+    let mut bytes = rom_image(c, &pieces, 0, 0x8000)?;
+    if own {
+        c.notes.push(
+            "the program brings its own header: `rcrom info` checks it, `rcrom fix` writes its checksums"
+                .to_string(),
+        );
+    } else {
+        rcrom::gb::fix(&mut bytes)?;
+    }
+    Ok(Made { bytes, pieces })
+}
+
 fn bin(c: &mut Ctx) -> Result<Made, String> {
     let pieces = c.checked(c.user.clone())?;
     let (start, bytes) = place::image(&pieces, c.layout.gaps, c.fill, &mut c.notes)?;
@@ -804,6 +843,8 @@ fn can_make(machine: Machine) -> &'static str {
         Machine::Pet => ".prg .d64 .bin",
         Machine::ColecoVision => ".col .rom .bin",
         Machine::Msx => ".rom .bin",
+        Machine::GameBoy => ".gb .bin",
+        Machine::GameBoyColor => ".gbc .bin",
         Machine::C128 => ".prg .d64 .d71 .d81 .bin",
         Machine::Zx81 => ".p .p81 .bin",
         Machine::Atari => ".xex .car .bin",
@@ -881,6 +922,7 @@ pub fn emit(
         (Machine::Pet, "d64") => cbm_disk(&mut c, "d64", 0x0401),
         (Machine::ColecoVision, "col" | "rom") => z80_cartridge(&mut c, 0x8000, coleco_header),
         (Machine::Msx, "rom") => z80_cartridge(&mut c, 0x4000, msx_header),
+        (Machine::GameBoy, "gb") | (Machine::GameBoyColor, "gbc") => game_boy_cartridge(&mut c),
         (Machine::C128, "prg") => cbm_prg(&mut c, 0x1C01),
         (Machine::C128, "d64") => cbm_disk(&mut c, "d64", 0x1C01),
         (Machine::C128, "d71") => cbm_disk(&mut c, "d71", 0x1C01),

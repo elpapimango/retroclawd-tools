@@ -142,6 +142,12 @@ A constant that does not fit an immediate stands in a literal pool: `mov.l big,r
 and `.align 4` before `.long` puts it where the processor reads it. Data is big endian, addresses are 31 bits, `.long` is a directive of every CPU. The pool is written by hand and delay slots are the
 program's own: nothing is moved or filled in. There is no object form (`-f obj`): sources are assembled together.
 
+## The Game Boy's SM83 (`--cpu sm83`)
+
+`--cpu sm83` (also `gbz80`, `lr35902`, `gameboy`) takes the syntax of Pan Docs: `ld a,(hl+)`, `ldh a,($ff44)`, `ld ($ff00+c),a`,
+`ld hl,sp-2`, `add sp,5`, `jp hl`, `swap a`. RGBDS's spellings of an instruction are read too (`[hl]`, `[hli]`, `ldh [$44],a`), its directives are not.
+`ldh` takes the whole address or its low byte; `ld a,($ff44)` is not shortened to it.
+
 ## The V30 (`--cpu v30`)
 
 `--cpu v30` (also `v20`, `v25`, `v35`, `upd70116`, `upd70330`: one instruction set, the V25 and V35 additions included) takes NEC's syntax, not Intel's: `mov aw,[bw+ix+$12]`, `add byte [$1234],$05`, `mov aw,ds1:[iy]`,

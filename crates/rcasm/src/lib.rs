@@ -11,6 +11,7 @@ pub mod expr;
 mod huc6280;
 pub mod m68k;
 mod sh2;
+mod sm83;
 mod spc700;
 pub mod text;
 mod v30;

@@ -1,6 +1,6 @@
 # rcrom
 
-Look inside Mega Drive, PC Engine, Master System / Game Gear, NES, SNES and Atari console ROM images, and fix those with a checksum.
+Look inside Mega Drive, PC Engine, Master System / Game Gear, NES, SNES, Game Boy and Atari console ROM images, and fix those with a checksum.
 
 ```
 rcrom info game.md          # header: titles, serial, region, ranges, SRAM, checksum (ok / differs)
@@ -27,6 +27,11 @@ or copied from another file (`--header-from`). Nothing changes the ROM's bytes.
 `info` shows the `TMR SEGA` header (where it is, product code, version, region) and whether its checksum matches the data;
 `fix` writes the right one. The export Master System BIOS refuses a cartridge whose checksum is wrong; Japanese releases,
 many Brazilian ones and Game Gear cartridges often carry a wrong one and never meet a BIOS that looks.
+
+## Game Boy and Game Boy Color
+
+`info` shows the header (title, console, board, ROM and RAM size, version) and whether the logo and the two checksums are right; `fix` writes the
+checksums. The console's boot ROM refuses a wrong logo or header checksum; nothing tests the checksum of the whole ROM.
 
 ## Mega Drive (and 32X)
 

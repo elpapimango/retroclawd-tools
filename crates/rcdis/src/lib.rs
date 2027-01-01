@@ -99,6 +99,10 @@ fn decode(cpu: Cpu, image: &[u8], at: usize, addr: u16) -> Option<Insn> {
         Cpu::Huc6280 => huc6280::disassemble::disassemble(window, addr),
         Cpu::Sc02 => rcasm::cmos::disassemble(window, addr),
         Cpu::Spc700 => spc700::disassemble::disassemble(window, addr),
+        Cpu::Sm83 => match sm83::disassemble::disassemble_at(window, addr) {
+            (text, _) if text.starts_with('.') => return None, // no instruction
+            insn => insn,
+        },
         // the 65816 has its own sweep (`w65816`): 24-bit addresses and the register widths
         // the SH-2 and the V30 have their own too, with 32 and 20-bit addresses
         Cpu::W65816 | Cpu::Sh2 | Cpu::V30 => return None,
@@ -111,6 +115,7 @@ fn decode(cpu: Cpu, image: &[u8], at: usize, addr: u16) -> Option<Insn> {
     let (flow, reference) = match cpu {
         Cpu::Mos6502 => flow_6502(&text),
         Cpu::Z80 => flow_z80(&text),
+        Cpu::Sm83 => flow_sm83(&text),
         Cpu::Huc6280 | Cpu::Sc02 => flow_huc6280(&text),
         Cpu::Spc700 => flow_spc700(&text),
         Cpu::W65816 | Cpu::Sh2 | Cpu::V30 => unreachable!("handled above"),
@@ -233,6 +238,31 @@ fn flow_z80(text: &str) -> (Flow, Option<u16>) {
                 .find(|p| p.len() == 6 && p.starts_with("0x"))
                 .and_then(parse_hex_token)
                 .filter(|_| operand.contains('('));
+            (go(true, None), reference)
+        }
+    }
+}
+
+fn flow_sm83(text: &str) -> (Flow, Option<u16>) {
+    let (mnemonic, operand) = text.split_once(' ').unwrap_or((text, ""));
+    let target = parse_hex_token(operand.rsplit(',').next().unwrap_or(""));
+    let go = |falls_through, target| Flow {
+        falls_through,
+        target,
+    };
+    match mnemonic {
+        // `jp hl` has no target
+        "jp" | "jr" => (go(operand.contains(','), target), None),
+        "call" | "rst" => (go(true, target), None),
+        "ret" => (go(!operand.is_empty(), None), None),
+        "reti" => (go(false, None), None),
+        _ => {
+            // `($nnnn)`: a memory operand
+            let reference = operand
+                .split(['(', ')'])
+                .nth(1)
+                .filter(|p| p.len() == 5)
+                .and_then(parse_hex_token);
             (go(true, None), reference)
         }
     }

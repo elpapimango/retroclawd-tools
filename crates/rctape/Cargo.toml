@@ -17,6 +17,7 @@ path = "src/main.rs"
 rc-common = { path = "../rc-common", version = "0.6.11" }
 c64-tape.workspace = true
 atari-media.workspace = true
+msx-cas.workspace = true
 dsk.workspace = true
 rcsnap = { path = "../rcsnap", version = "0.6.11" }
 clap.workspace = true
