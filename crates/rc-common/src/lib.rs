@@ -5,7 +5,9 @@ pub mod dbg;
 pub mod json;
 pub mod obj;
 pub mod prg;
+pub mod report;
 
+use report::Failure;
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
@@ -27,6 +29,8 @@ pub struct Diag {
     pub file: String,
     /// 1-based; 0 when the problem is not about a line.
     pub line: usize,
+    /// One of [`report::CODES`], for the JSON output; the text does not show it.
+    pub code: Option<&'static str>,
     pub message: String,
 }
 
@@ -37,8 +41,14 @@ impl Diag {
             severity: Severity::Error,
             file: file.into(),
             line,
+            code: None,
             message: message.into(),
         }
+    }
+
+    pub fn with_code(mut self, code: &'static str) -> Self {
+        self.code = Some(code);
+        self
     }
 
     pub fn warning(file: impl Into<String>, line: usize, message: impl Into<String>) -> Self {
@@ -128,13 +138,48 @@ pub fn err(text: &str) {
     let _ = io::stderr().lock().write_all(text.as_bytes());
 }
 
+/// Reads an input file.
+pub fn read_file(path: &Path) -> Result<Vec<u8>, Failure> {
+    fs::read(path).map_err(|e| cannot_read(path, &e))
+}
+
+/// Reads a text file (UTF-8).
+pub fn read_text(path: &Path) -> Result<String, Failure> {
+    fs::read_to_string(path).map_err(|e| cannot_read(path, &e))
+}
+
+fn cannot_read(path: &Path, e: &io::Error) -> Failure {
+    Failure::about(
+        path,
+        report::CANNOT_READ,
+        format!("cannot read {}: {e}", path.display()),
+    )
+}
+
+/// Makes a folder for output files (and its parents).
+pub fn create_folder(path: &Path) -> Result<(), Failure> {
+    fs::create_dir_all(path).map_err(|e| {
+        Failure::about(
+            path,
+            report::CANNOT_WRITE,
+            format!("cannot create {}: {e}", path.display()),
+        )
+    })
+}
+
 /// Writes `bytes` to `path`. An existing file is an error unless `force`; the file is written to a
 /// sibling temporary name first so a failure never leaves half a file behind.
 pub fn write_file(path: &Path, bytes: &[u8], force: bool) -> Result<(), String> {
+    write_output(path, bytes, force).map_err(String::from)
+}
+
+/// [`write_file`], with the error as a [`Failure`].
+pub fn write_output(path: &Path, bytes: &[u8], force: bool) -> Result<(), Failure> {
     if !force && path.exists() {
-        return Err(format!(
-            "{} exists; use --force to overwrite it",
-            path.display()
+        return Err(Failure::about(
+            path,
+            report::OUTPUT_EXISTS,
+            format!("{} exists; use --force to overwrite it", path.display()),
         ));
     }
     let mut tmp = path.as_os_str().to_owned();
@@ -148,7 +193,11 @@ pub fn write_file(path: &Path, bytes: &[u8], force: bool) -> Result<(), String> 
     };
     write().map_err(|e| {
         let _ = fs::remove_file(&tmp);
-        format!("cannot write {}: {e}", path.display())
+        Failure::about(
+            path,
+            report::CANNOT_WRITE,
+            format!("cannot write {}: {e}", path.display()),
+        )
     })
 }
 

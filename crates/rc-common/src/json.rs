@@ -17,6 +17,16 @@ impl Json {
         Json::Str(text.into())
     }
 
+    /// A count, size or address; one beyond `i64` (no file is that long) is clamped.
+    pub fn num(n: impl TryInto<i64>) -> Json {
+        Json::Num(n.try_into().unwrap_or(i64::MAX))
+    }
+
+    /// A path, with forward slashes.
+    pub fn path(path: &std::path::Path) -> Json {
+        Json::Str(crate::report::slashes(path))
+    }
+
     pub fn obj(fields: impl IntoIterator<Item = (&'static str, Json)>) -> Json {
         Json::Obj(
             fields

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/elpapimango/retroclawd-tools/blob/main/docs/schema/rc-output-v1.json",
+  "title": "The --json output of the retroclawd tools, version 1",
+  "type": "object",
+  "required": ["tool", "version", "schema", "ok", "exit", "diagnostics", "result"],
+  "additionalProperties": false,
+  "properties": {
+    "tool": {
+      "description": "The program that wrote this.",
+      "enum": ["rcasm", "rcdis", "rcdisk", "rctape", "rcsnap", "rcld", "rcchd", "rcar", "rcb", "rcasset", "rcrom"]
+    },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+" },
+    "schema": { "description": "The version of this shape.", "const": 1 },
+    "ok": { "description": "True exactly when exit is 0.", "type": "boolean" },
+    "exit": { "description": "The exit status of the process.", "type": "integer", "minimum": 0, "maximum": 255 },
+    "diagnostics": {
+      "description": "Sorted by file, line and message.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    },
+    "result": {
+      "description": "What the command found or made. Null when it could not finish; a check that finished and found problems (ok is false) has a result.",
+      "type": ["object", "null"]
+    }
+  },
+  "oneOf": [
+    { "properties": { "ok": { "const": true }, "exit": { "const": 0 }, "result": { "type": "object" } } },
+    { "properties": { "ok": { "const": false }, "exit": { "minimum": 1 }, "diagnostics": { "minItems": 1 } } }
+  ],
+  "$defs": {
+    "diagnostic": {
+      "type": "object",
+      "required": ["severity", "file", "line", "column", "code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "severity": { "enum": ["error", "warning"] },
+        "file": { "description": "With forward slashes; empty when the problem is not about a file.", "type": "string" },
+        "line": { "description": "From 1; 0 when there is none.", "type": "integer", "minimum": 0 },
+        "column": { "description": "From 1; null when it is not known.", "type": ["integer", "null"], "minimum": 1 },
+        "code": {
+          "description": "A stable code (see docs/ai-usage.md); null when the problem has none yet.",
+          "type": ["string", "null"],
+          "pattern": "^RC-[A-Z]+-[EW][0-9]{3}$"
+        },
+        "message": { "description": "For people; the wording may change.", "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
