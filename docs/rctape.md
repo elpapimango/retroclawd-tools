@@ -32,7 +32,7 @@ else overwrites an existing file without `--force`. Block numbers start at 1, as
 | ZX Spectrum `.tap` | read as standard-speed blocks (pause 1000 ms); written back when the tape holds nothing else |
 | Amstrad CPC `.cdt` | a `.tzx` whose data blocks are CPC header and data records: `list` shows them as the firmware wrote them (name, file type, load address, length, entry). CRCs are not checked. Written back byte for byte. `add` puts files on it (see below) |
 | Atari 8-bit `.cas` | `FUJI` / `baud` / `data` chunks: `list` shows the records (boot, data, EOF), `validate` checks each SIO checksum, `extract` writes the record payloads as `<name>.boot` |
-| ZX81 `.p`, `.81`, `.p81` | one program: `list` / `info` show the system variables and BASIC lines, `validate` checks that E_LINE matches the data, `extract` writes `<name>.p`. No pulse-level tape image |
+| ZX81 `.p`, `.81`, `.p81` | one program: `list` / `info` show the system variables and BASIC lines, `validate` checks that E_LINE matches the data, `extract` writes `<name>.p` (`/` and `:` in the name become `_`). No pulse-level tape image |
 | Commodore `.t64` | `list`, `info`, `extract` (each program becomes a `.prg` with its load address) |
 | Commodore `.tap` | `info` only: version, video standard, pulse count, playing time, pulse range. The recording is a stream of pulses, not blocks; decoding the bits needs the KERNAL's or a turbo loader's timing, and is not done |
 | VIC-20 `.tap` v0/v1, platform 1 | `info`/`list` describe regional full pulses; `validate` checks structure; `convert` normalizes exact durations; `from-prg` creates a KERNAL cassette |

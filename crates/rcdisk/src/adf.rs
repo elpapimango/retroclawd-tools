@@ -138,7 +138,7 @@ impl Disk for AdfDisk {
                     .read_file(&path)
                     .map_err(|e| format!("{path}: {e}"))?;
                 Ok(Extracted {
-                    file_name: path.replace('/', "_"),
+                    file_name: rc_common::host_file_name(&path),
                     name: path,
                     data,
                 })

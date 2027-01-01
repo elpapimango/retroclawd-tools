@@ -167,6 +167,26 @@ pub fn create_folder(path: &Path) -> Result<(), Failure> {
     })
 }
 
+/// A name stored in an image, as the name of a file in an output folder: `/`, `\`, `:` and control characters become
+/// `_`, and so does every character of a name of only dots and spaces (`..`); an empty name is `_`. The result is
+/// always one plain path component, on Windows and Unix alike; any other name is unchanged.
+pub fn host_file_name(name: &str) -> String {
+    if name.is_empty() {
+        return "_".to_string();
+    }
+    // Windows drops dots and spaces at the end, so `.. ` is `..` there
+    let only_dots = name.chars().all(|c| c == '.' || c == ' ');
+    name.chars()
+        .map(|c| {
+            if only_dots || matches!(c, '/' | '\\' | ':') || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 /// Writes `bytes` to `path`. An existing file is an error unless `force`; the file is written to a
 /// sibling temporary name first so a failure never leaves half a file behind.
 pub fn write_file(path: &Path, bytes: &[u8], force: bool) -> Result<(), String> {

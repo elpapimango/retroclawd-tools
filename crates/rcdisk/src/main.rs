@@ -478,7 +478,7 @@ fn run_hd(action: HdCommand, json: bool) -> Result<Json, Failure> {
             for n in &wanted {
                 let file = safe_file_name(n)?;
                 let data = disk.read(partition, file)?;
-                written.write(&dir.join(file), &data, force)?;
+                written.write(&dir.join(rc_common::host_file_name(file)), &data, force)?;
                 rc_common::err(&format!("rcdisk: {file} ({} bytes)\n", data.len()));
             }
             written.with([("names", strings(wanted))])

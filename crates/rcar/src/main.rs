@@ -120,7 +120,8 @@ fn run(cli: Cli) -> Result<Report, Failure> {
                     .ok_or_else(|| format!("{}: no member \"{name}\"", library.display()))?;
                 let bytes = a.member_bytes(i).unwrap_or(&[]);
                 // a member name is a file name, never a path
-                let file = dir.join(rcar::member_name(std::path::Path::new(&name))?);
+                let file = rcar::member_name(std::path::Path::new(&name))?;
+                let file = dir.join(rc_common::host_file_name(&file));
                 written.write(&file, bytes, force)?;
             }
             written.with([])

@@ -23,6 +23,10 @@ rcdisk formats
 else overwrites an existing file without `--force`. Names may be patterns: `*` (any run of characters) and `?`
 (one character); on CBM disks `*` ends the comparison as the DOS does. Addresses take `0x4000`, `$4000` or `16384`.
 
+`extract` writes into the output folder whatever a stored name says: `/`, `\`, `:` and control characters become `_`
+(the `:` of a CP/M user area `-`), and so do the dots of a name that is only dots. `hd extract` refuses a name with a
+path in it.
+
 ## Formats
 
 | Format | Read | Write | Notes |

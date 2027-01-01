@@ -146,7 +146,10 @@ pub fn parse_zx81(bytes: &[u8], is_p81: bool, stem: &str) -> Result<Records, Str
         None => problems.push("shorter than the system variables up to E_LINE".to_string()),
     }
     let name = p.name.clone().unwrap_or_else(|| stem.to_string());
-    let file_name = format!("{}.p", name.trim().to_ascii_lowercase().replace(' ', "_"));
+    let file_name = rc_common::host_file_name(&format!(
+        "{}.p",
+        name.trim().to_ascii_lowercase().replace(' ', "_")
+    ));
     Ok(Records {
         format: if is_p81 { "ZX81 .p81" } else { "ZX81 .p" }.to_string(),
         rows: vec![RecordRow {

@@ -139,3 +139,36 @@ fn a_file_that_is_not_an_object_is_an_error_naming_it() {
     let out = rcar(&[p("list"), &junk]);
     assert!(!out.status.success());
 }
+
+#[test]
+fn extract_keeps_every_member_in_the_folder() {
+    let d = Dir::new("names");
+    let object = std::fs::read(d.object("a", "nop\n")).unwrap();
+    let mut a = Archive::new();
+    for name in [
+        "plain.rco",
+        "../up.rco",
+        "/root.rco",
+        "x\\back.rco",
+        "c:drive.rco",
+        "t\tb.rco",
+    ] {
+        a.add_bytes(name, object.clone());
+    }
+    let lib = d.path("l.rca");
+    std::fs::write(&lib, a.encode().unwrap()).unwrap();
+    let out = d.path("deep/out");
+    std::fs::create_dir_all(&out).unwrap();
+    let o = rcar(&[Path::new("extract"), &lib, Path::new("-d"), &out]);
+    assert!(o.status.success(), "{}", text(&o));
+    let found = rc_testkit::files_below(&d.0);
+    let (inside, outside): (Vec<_>, Vec<_>) =
+        found.iter().partition(|f| f.starts_with("deep/out/"));
+    assert_eq!(outside, ["a.rco", "l.rca"]);
+    assert_eq!(inside.len(), 6, "{inside:?}");
+    assert!(inside.iter().any(|f| *f == "deep/out/plain.rco"));
+    assert!(
+        !inside.iter().any(|f| f.contains(['\\', ':', '\t'])),
+        "{inside:?}"
+    );
+}
