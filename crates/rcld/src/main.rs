@@ -1,5 +1,7 @@
 use clap::{Parser, Subcommand};
-use rc_common::write_file;
+use rc_common::json::Json;
+use rc_common::report::{Failure, Report, Tool, Written, strings};
+use rc_common::{Diag, parse_args, read_file, read_text};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -17,6 +19,9 @@ use std::process::ExitCode;
         `rcld template c64|vic20|c128|zx81|spectrum|cpc` prints a starting layout. Nothing overwrites an existing file without --force."
 )]
 struct Cli {
+    /// Print the outcome as one JSON document on standard output.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -47,14 +52,15 @@ enum Command {
     Template { machine: String },
 }
 
+const TOOL: Tool = Tool {
+    name: "rcld",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 2,
+};
+
 fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            rc_common::err(&format!("rcld: {message}\n"));
-            ExitCode::from(2)
-        }
-    }
+    let cli = parse_args!(Cli, TOOL, std::env::args_os());
+    TOOL.finish(cli.json, run(cli))
 }
 
 fn parse_define(text: &str) -> Result<(String, i64), String> {
@@ -64,19 +70,29 @@ fn parse_define(text: &str) -> Result<(String, i64), String> {
     Ok((name.trim().to_string(), rc_common::parse_number(value)?))
 }
 
-fn run() -> Result<(), String> {
-    match Cli::parse().command {
+fn run(cli: Cli) -> Result<Report, Failure> {
+    let json = cli.json;
+    match cli.command {
         Command::Inspect { image } => {
-            let bytes = std::fs::read(&image)
-                .map_err(|e| format!("cannot read {}: {e}", image.display()))?;
+            let bytes = read_file(&image)?;
+            let mut segments = Vec::new();
             for (index, segment) in rcld::xex::inspect(&bytes)?.iter().enumerate() {
                 let end = usize::from(segment.start) + segment.bytes.len() - 1;
+                segments.push(Json::obj([
+                    ("start", Json::num(segment.start)),
+                    ("end", Json::num(end)),
+                    ("bytes", Json::num(segment.bytes.len())),
+                ]));
+                if json {
+                    continue;
+                }
                 rc_common::out(&format!(
                     "{index}: ${:04X}-${end:04X} ({} bytes)\n",
                     segment.start,
                     segment.bytes.len()
                 ));
             }
+            Ok(Json::obj([("segments", Json::Arr(segments))]).into())
         }
         Command::Template { machine } => {
             let text = rcld::templates::template(&machine).ok_or_else(|| {
@@ -84,7 +100,10 @@ fn run() -> Result<(), String> {
                     "no template for \"{machine}\"; try c64, spectrum, cpc, atari-st, pcengine, nes, snes, amiga or x68000"
                 )
             })?;
-            rc_common::out(text);
+            if !json {
+                rc_common::out(text);
+            }
+            Ok(Json::obj([("machine", Json::str(machine)), ("text", Json::str(text))]).into())
         }
         Command::Build {
             layout: path,
@@ -94,10 +113,11 @@ fn run() -> Result<(), String> {
             defines,
             force,
         } => {
-            let text = std::fs::read_to_string(&path)
-                .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-            let layout =
-                rcld::layout::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            let text = read_text(&path)?;
+            let layout = rcld::layout::parse(&text).map_err(|e| {
+                let diag = Diag::new(path.to_string_lossy(), 0, e);
+                Failure::new(diag.to_string(), vec![diag])
+            })?;
             let base = path
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
@@ -106,32 +126,35 @@ fn run() -> Result<(), String> {
                 (Some(o), _) => o,
                 (None, Some(o)) => base.join(o),
                 (None, None) => {
-                    return Err(
-                        "no output: give -o FILE or output = \"...\" in the layout".to_string()
-                    );
+                    return Err("no output: give -o FILE or output = \"...\" in the layout".into());
                 }
             };
             let defines = defines
                 .iter()
                 .map(|d| parse_define(d))
                 .collect::<Result<Vec<_>, _>>()?;
-            let built = rcld::build(&layout, base, &out, &defines)?;
+            let built = rcld::build_with_places(&layout, base, &out, &defines)?;
             for n in &built.notes {
                 rc_common::err(&format!("rcld: note: {n}\n"));
             }
-            write_file(&out, &built.bytes, force)?;
+            let mut written = Written::default();
+            written.write(&out, &built.bytes, force)?;
             if let Some(m) = map {
-                write_file(&m, built.map.as_bytes(), force)?;
+                written.write(&m, built.map.as_bytes(), force)?;
             }
             if let Some(s) = symbols {
-                write_file(&s, built.symbols_text.as_bytes(), force)?;
+                written.write(&s, built.symbols_text.as_bytes(), force)?;
             }
             rc_common::err(&format!(
                 "rcld: {} ({} bytes)\n",
                 out.display(),
                 built.bytes.len()
             ));
+            Ok(Report {
+                exit: 0,
+                diags: built.warnings,
+                result: written.with([("notes", strings(built.notes))]),
+            })
         }
     }
-    Ok(())
 }

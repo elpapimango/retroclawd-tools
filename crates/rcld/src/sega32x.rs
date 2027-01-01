@@ -22,6 +22,7 @@
 
 use crate::Build;
 use crate::layout::{self, Layout};
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::{M68kOptions, assemble_m68k, symbols_text};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -84,14 +85,6 @@ pub(crate) fn include_all(paths: &[PathBuf]) -> String {
     })
 }
 
-fn joined<D: ToString>(diags: &[D]) -> String {
-    diags
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// The initial program in a file: itself, or `$3F0-$7FF` of a 32X cartridge.
 fn initial_program(bytes: &[u8]) -> Option<&[u8]> {
     if bytes.len() == INITIAL.len() {
@@ -106,20 +99,20 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if !matches!(ext.as_str(), "32x" | "bin") {
-        return Err(format!(
+        return fail(format!(
             "{}: a 32X cartridge is written as .32x or .bin",
             output.display()
         ));
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err(
+        return fail(
             "regions and reserves are not used for the 32X: the sources place their code with .org"
                 .to_string(),
         );
@@ -159,7 +152,7 @@ pub fn build(
                 pieces.push((bin.clone(), at, bytes));
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the 32X target takes asm and bin inputs",
                     n + 1
                 ));
@@ -167,7 +160,7 @@ pub fn build(
         }
     }
     if main.is_empty() || sh2.is_empty() {
-        return Err(format!(
+        return fail(format!(
             "no program for the {}: the 32X needs a 68000 source (`.org $880800`) and an SH-2 source (`.cpu sh2`)",
             if main.is_empty() { "68000" } else { "SH-2s" }
         ));
@@ -182,8 +175,7 @@ pub fn build(
             ..M68kOptions::default()
         },
         &rcasm::DiskFiles,
-    )
-    .map_err(|e| joined(&e))?;
+    )?;
     pieces.push(("68000 program".to_string(), asm.origin, asm.image()));
     let mut symbols = symbols_text(&asm, false);
     let main_label = |name: &str| {
@@ -199,8 +191,8 @@ pub fn build(
         include_dirs: vec![base.to_path_buf()],
         ..rcasm::Options::default()
     };
-    let sub = rcasm::assemble("layout", &include_all(&sh2), &opts, &rcasm::DiskFiles)
-        .map_err(|e| joined(&e))?;
+    let sub = rcasm::assemble("layout", &include_all(&sh2), &opts, &rcasm::DiskFiles)?;
+    let warnings = sub.warnings.clone();
     for s in &sub.segments {
         pieces.push(("SH-2 program".to_string(), s.start, s.bytes.clone()));
     }
@@ -251,7 +243,7 @@ pub fn build(
                 0,
             )
         } else {
-            return Err(format!(
+            return fail(format!(
                 "{name} at ${at:06X}-${:06X}: the 68000's code stands at $880800-$8FFFFF, the SH-2s' in the SDRAM at \
                      $06000000-$0603FFFF or in the cartridge at $02000000-$023FFFFF",
                 end.saturating_sub(1)
@@ -263,7 +255,7 @@ pub fn build(
             seen.resize(last, false);
         }
         if let Some(i) = (offset..last).find(|&i| seen[i]) {
-            return Err(if offset < START && !std::ptr::eq(to, &sdram) {
+            return fail(if offset < START && !std::ptr::eq(to, &sdram) {
                 format!(
                     "{name} at ${at:06X}: the first $800 bytes of the cartridge are the vectors, the headers and Sega's initial \
                      program; start the 68000's program at $880800"
@@ -280,7 +272,7 @@ pub fn build(
         let _ = writeln!(map, "${at:08X}-${:08X}  {name}", end.saturating_sub(1));
     }
     if !covered.get(START).copied().unwrap_or(false) {
-        return Err("nothing at $880800, where the 68000's program starts".to_string());
+        return fail("nothing at $880800, where the 68000's program starts".to_string());
     }
     let mut source = 0;
     if !sdram.is_empty() {
@@ -296,7 +288,7 @@ pub fn build(
         );
     }
     if rom.len() > CART_MAX {
-        return Err(format!(
+        return fail(format!(
             "the program takes ${:X} bytes: a 32X cartridge is at most 4 MB",
             rom.len()
         ));
@@ -310,7 +302,7 @@ pub fn build(
         None => used.next_power_of_two().max(0x2_0000),
     };
     if size < used || !size.is_multiple_of(2) {
-        return Err(format!(
+        return fail(format!(
             "options.size {size}: an even size of at least the {used} bytes the program needs"
         ));
     }
@@ -414,6 +406,7 @@ pub fn build(
     rom[0x18E..0x190].copy_from_slice(&sum.to_be_bytes());
     let _ = writeln!(map, "{} KB", size / 1024);
     Ok(Build {
+        warnings,
         bytes: rom,
         notes,
         map,

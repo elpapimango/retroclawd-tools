@@ -9,6 +9,7 @@
 use crate::Build;
 use crate::amiga::assemble_68000;
 use crate::layout::{Layout, Value};
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::symbols_text;
 use std::path::Path;
 use x68k::exe::Executable;
@@ -18,14 +19,14 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if ext != "x" && ext != "xdf" {
-        return Err(format!(
+        return fail(format!(
             "{}: an X68000 program is written as .x or on a floppy as .xdf, not .{ext}",
             output.display()
         ));
@@ -49,7 +50,7 @@ pub fn build(
         },
     };
     if entry as usize >= asm.text.len() {
-        return Err(format!(
+        return fail(format!(
             "entry ${entry:X} is outside the text ({} bytes)",
             asm.text.len()
         ));
@@ -127,6 +128,7 @@ pub fn build(
         asm.relocs.len()
     );
     Ok(Build {
+        warnings: Vec::new(),
         bytes,
         notes: Vec::new(),
         map,

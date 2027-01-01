@@ -29,6 +29,8 @@ pub mod xex;
 
 use layout::{Layout, Machine, Value};
 use place::Piece;
+use rc_common::report::{Failure, fail};
+use rc_common::{Diag, read_file, read_text};
 use std::path::{Path, PathBuf};
 
 /// What the inputs add up to, before the output format puts its own pieces (a loader, vectors) in.
@@ -40,6 +42,8 @@ pub struct Program {
     /// Labels of the assembled sources, in the debugger's symbol file format.
     pub symbols_text: String,
     pub notes: Vec<String>,
+    /// What the assembler said about the sources; the text output does not show it.
+    pub warnings: Vec<Diag>,
 }
 
 /// A finished image and what to say about it.
@@ -47,6 +51,8 @@ pub struct Program {
 pub struct Build {
     pub bytes: Vec<u8>,
     pub notes: Vec<String>,
+    /// What the assembler said about the sources; the text output does not show it.
+    pub warnings: Vec<Diag>,
     pub map: String,
     pub symbols_text: String,
 }
@@ -60,9 +66,8 @@ fn resolve(base: &Path, p: &str) -> PathBuf {
     }
 }
 
-fn read(base: &Path, p: &str) -> Result<Vec<u8>, String> {
-    let path = resolve(base, p);
-    std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))
+fn read(base: &Path, p: &str) -> Result<Vec<u8>, Failure> {
+    read_file(&resolve(base, p))
 }
 
 /// Symbol files: `NAME = $1234` (or `equ`, or `NAME 1234` in hex) and VICE's `al C:1234 .NAME`.
@@ -221,9 +226,10 @@ pub(crate) fn link_inputs(
     defines: &[(String, i64)],
     options: link::LinkOptions,
     extra_rules: &[link::Rule],
-) -> Result<link::Linked, String> {
+) -> Result<link::Linked, Failure> {
     let m68k = is_68k(layout);
     let cpu = if m68k { None } else { Some(cpu_of(layout)?) };
+    let mut warnings = Vec::new();
     let mut objects = Vec::new();
     let mut libs = Vec::new();
     for item in items {
@@ -254,18 +260,12 @@ pub(crate) fn link_inputs(
                         include_dirs: vec![base.to_path_buf()],
                         ..rcasm::Options::default()
                     };
-                    rcasm::assemble_object(&name, &text, &opts, &rcasm::DiskFiles)
-                }
-                .map_err(|diags| {
-                    diags
-                        .iter()
-                        .map(|d| d.to_string())
-                        .collect::<Vec<_>>()
-                        .join(
-                            "
-",
-                        )
-                })?;
+                    rcasm::assemble_object_with_warnings(&name, &text, &opts, &rcasm::DiskFiles)
+                        .map(|(object, w)| {
+                            warnings.extend(w);
+                            object
+                        })
+                }?;
                 objects.push(link::LinkObject { file: name, object });
             }
             Item::Obj(path) => {
@@ -310,12 +310,9 @@ pub(crate) fn link_inputs(
         })
         .collect();
     rules.extend(extra_rules.iter().cloned());
-    link::link_with(objects, &libs, &rules, &regions, options).map_err(|e| {
-        e.join(
-            "
-",
-        )
-    })
+    let linked =
+        link::link_with(objects, &libs, &rules, &regions, options).map_err(|e| e.join("\n"))?;
+    Ok(link::Linked { warnings, ..linked })
 }
 
 /// Reads and assembles the inputs.
@@ -323,7 +320,7 @@ pub fn load(
     layout: &Layout,
     base: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Program, String> {
+) -> Result<Program, Failure> {
     let mut defines: Vec<(String, i64)> =
         layout.define.iter().map(|(k, v)| (k.clone(), *v)).collect();
     let mut pieces = Vec::new();
@@ -342,7 +339,7 @@ pub fn load(
             input.lib.is_some(),
         ];
         if kinds.iter().filter(|&&k| k).count() != 1 {
-            return Err(format!(
+            return fail(format!(
                 "input {}: give exactly one of asm, src, obj, lib, bin, prg or symbols",
                 n + 1
             ));
@@ -372,7 +369,7 @@ pub fn load(
             continue;
         }
         if input.at.is_some() && input.bin.is_none() {
-            return Err(format!("input {}: \"at\" goes with \"bin\"", n + 1));
+            return fail(format!("input {}: \"at\" goes with \"bin\"", n + 1));
         }
         if let Some(asm) = &input.asm {
             sources.extend(asm.list().iter().map(|p| resolve(base, p)));
@@ -383,7 +380,7 @@ pub fn load(
             let start = layout::address(at, &format!("input {} at", n + 1))?;
             let bytes = read(base, bin)?;
             if start as usize + bytes.len() > 0x10000 {
-                return Err(format!(
+                return fail(format!(
                     "{bin}: {} bytes at ${start:04X} run past the end of memory",
                     bytes.len()
                 ));
@@ -396,13 +393,13 @@ pub fn load(
         } else if let Some(prg) = &input.prg {
             let bytes = read(base, prg)?;
             if bytes.len() < 3 {
-                return Err(format!(
+                return fail(format!(
                     "{prg}: a .prg needs the 2-byte load address and at least one byte"
                 ));
             }
             let start = u16::from_le_bytes([bytes[0], bytes[1]]);
             if start as usize + bytes.len() - 2 > 0x10000 {
-                return Err(format!(
+                return fail(format!(
                     "{prg}: {} bytes at ${start:04X} run past the end of memory",
                     bytes.len() - 2
                 ));
@@ -422,6 +419,7 @@ pub fn load(
     }
     defines.extend(cli_defines.iter().cloned());
     let mut notes = Vec::new();
+    let mut warnings = Vec::new();
     if !linked.is_empty() {
         let l = link_inputs(
             layout,
@@ -434,6 +432,7 @@ pub fn load(
         pieces.extend(l.pieces);
         symbols.extend(l.symbols);
         symbols_text.push_str(&l.symbols_text);
+        warnings.extend(l.warnings);
         notes.extend(l.notes);
     }
     if !sources.is_empty() {
@@ -455,14 +454,8 @@ pub fn load(
             include_dirs: vec![base.to_path_buf()],
             ..rcasm::Options::default()
         };
-        let asm =
-            rcasm::assemble("layout", &source, &opts, &rcasm::DiskFiles).map_err(|diags| {
-                diags
-                    .iter()
-                    .map(|d| d.to_string())
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            })?;
+        let asm = rcasm::assemble("layout", &source, &opts, &rcasm::DiskFiles)?;
+        warnings.extend(asm.warnings.iter().cloned());
         for s in &asm.segments {
             pieces.push(Piece {
                 name: "assembled code".to_string(),
@@ -480,6 +473,7 @@ pub fn load(
         symbols,
         symbols_text,
         notes,
+        warnings,
     })
 }
 
@@ -720,16 +714,25 @@ pub fn build(
     output: &Path,
     cli_defines: &[(String, i64)],
 ) -> Result<Build, String> {
+    build_with_places(layout, base, output, cli_defines).map_err(String::from)
+}
+
+/// [`build`], with errors that keep the file and line of each problem.
+pub fn build_with_places(
+    layout: &Layout,
+    base: &Path,
+    output: &Path,
+    cli_defines: &[(String, i64)],
+) -> Result<Build, Failure> {
     if let Some(path) = &layout.cfg {
         let full = resolve(base, path);
-        let text = std::fs::read_to_string(&full)
-            .map_err(|e| format!("cannot read {}: {e}", full.display()))?;
+        let text = read_text(&full)?;
         let cfg = cfg::parse(&text).map_err(|e| format!("{}: {e}", full.display()))?;
         let mut merged = layout.clone();
         merged.cfg = None;
         merged.region.extend(cfg.regions);
         merged.segment.extend(cfg.segments);
-        return build(&merged, base, output, cli_defines);
+        return build_with_places(&merged, base, output, cli_defines);
     }
     if is_68k(layout) {
         m68k_model(layout)?;

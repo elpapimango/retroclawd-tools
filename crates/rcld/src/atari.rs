@@ -9,6 +9,7 @@
 use crate::Build;
 use crate::layout::Layout;
 use rc_common::prg::Prg;
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::symbols_text;
 use std::path::Path;
 
@@ -17,26 +18,26 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if !matches!(ext.as_str(), "prg" | "tos" | "ttp") {
-        return Err(format!(
+        return fail(format!(
             "{}: an Atari ST program is written as .prg, .tos or .ttp, not .{ext}",
             output.display()
         ));
     }
     if layout.entry.is_some() {
-        return Err(
+        return fail(
             "entry: a GEMDOS program starts at the first byte of its text; remove `entry`"
                 .to_string(),
         );
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err("regions and reserves are for machines with a fixed memory layout; the ST loader places the program".to_string());
+        return fail("regions and reserves are for machines with a fixed memory layout; the ST loader places the program".to_string());
     }
     let asm = crate::amiga::assemble_68000(layout, base, cli_defines, "Atari ST")?;
     let prg = Prg {
@@ -58,6 +59,7 @@ pub fn build(
         asm.relocs.len()
     );
     Ok(Build {
+        warnings: Vec::new(),
         bytes,
         notes: Vec::new(),
         map,

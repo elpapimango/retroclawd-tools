@@ -16,6 +16,7 @@ use crate::Build;
 use crate::layout::Layout;
 use amiga::adf::{self, Adf, Fs};
 use amiga::hunk::{Executable, Hunk, Kind, Memory, Reloc};
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::{M68kOptions, assemble_m68k_for, symbols_text};
 use std::path::{Path, PathBuf};
 
@@ -33,9 +34,9 @@ pub(crate) fn assemble_68000(
     base: &Path,
     cli_defines: &[(String, i64)],
     who: &str,
-) -> Result<rcasm::m68k::M68kAssembly, String> {
+) -> Result<rcasm::m68k::M68kAssembly, Failure> {
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err(format!(
+        return fail(format!(
             "regions and reserves are for machines with a fixed memory layout; the {who} loader places the program"
         ));
     }
@@ -46,7 +47,7 @@ pub(crate) fn assemble_68000(
             .iter()
             .any(|i| i.asm.is_some() || i.bin.is_some() || i.prg.is_some())
         {
-            return Err(format!(
+            return fail(format!(
                 "the {who} target takes either `asm` sources or `src` / `obj` / `lib` inputs, not both"
             ));
         }
@@ -60,7 +61,7 @@ pub(crate) fn assemble_68000(
         match (&input.asm, &input.bin, &input.prg, &input.symbols) {
             (Some(asm), None, None, None) => sources.extend(asm.list()),
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the {who} target takes assembler sources only (a raw binary cannot say which of its longs are addresses)",
                     n + 1
                 ));
@@ -68,7 +69,7 @@ pub(crate) fn assemble_68000(
         }
     }
     if sources.is_empty() {
-        return Err("no program: give [[input]] asm = [\"main.s\"]".to_string());
+        return fail("no program: give [[input]] asm = [\"main.s\"]".to_string());
     }
     let mut defines: Vec<(String, i64)> =
         layout.define.iter().map(|(k, v)| (k.clone(), *v)).collect();
@@ -96,16 +97,9 @@ pub(crate) fn assemble_68000(
         &text,
         &opts,
         &rcasm::DiskFiles,
-    )
-    .map_err(|errors| {
-        errors
-            .iter()
-            .map(|d| d.to_string())
-            .collect::<Vec<_>>()
-            .join("\n")
-    })?;
+    )?;
     if asm.text.is_empty() {
-        return Err("the program has no text".to_string());
+        return fail("the program has no text".to_string());
     }
     Ok(asm)
 }
@@ -222,14 +216,14 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if !matches!(ext.as_str(), "" | "exe" | "adf") {
-        return Err(format!(
+        return fail(format!(
             "{}: an Amiga program is a hunk file (no extension or .exe) or a disk (.adf), not .{ext}",
             output.display()
         ));
@@ -239,7 +233,7 @@ pub fn build(
         None | Some("any") => Memory::Any,
         Some("chip") => Memory::Chip,
         Some("fast") => Memory::Fast,
-        Some(other) => return Err(format!("options.memory \"{other}\": any, chip or fast")),
+        Some(other) => return fail(format!("options.memory \"{other}\": any, chip or fast")),
     };
     let asm = assemble_68000(layout, base, cli_defines, "Amiga")?;
     if let Some(e) = &layout.entry {
@@ -254,7 +248,7 @@ pub fn build(
                 .or_else(|| rc_common::parse_number(t).ok()),
         };
         if at != Some(0) {
-            return Err(format!(
+            return fail(format!(
                 "entry: an Amiga program starts at the first byte of its first hunk; \"{}\" is not there (put the entry code first, or start with a branch to it)",
                 match e {
                     crate::layout::Value::Int(a) => format!("{a:#X}"),
@@ -283,7 +277,7 @@ pub fn build(
         let fs = match o.fs.as_deref().map(str::to_ascii_lowercase).as_deref() {
             None | Some("ofs") => Fs::Ofs,
             Some("ffs") => Fs::Ffs,
-            Some(other) => return Err(format!("options.fs \"{other}\": ofs or ffs")),
+            Some(other) => return fail(format!("options.fs \"{other}\": ofs or ffs")),
         };
         let bootable = o.bootable != Some(false);
         let mut disk = Adf::format(&adf::Format {
@@ -343,6 +337,7 @@ pub fn build(
         program
     };
     Ok(Build {
+        warnings: Vec::new(),
         bytes,
         notes,
         map,

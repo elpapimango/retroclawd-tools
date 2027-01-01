@@ -21,6 +21,7 @@
 
 use crate::Build;
 use crate::layout::{self, Layout};
+use rc_common::report::{Failure, fail};
 use rcasm::{Cpu, SymbolStyle};
 use sfc::{BuildOptions, Mapping, Sfc, Vectors};
 use std::fmt::Write;
@@ -100,20 +101,20 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if !matches!(ext.as_str(), "sfc" | "smc") {
-        return Err(format!(
+        return fail(format!(
             "{}: a Super Nintendo cartridge is written as .sfc (or .smc), not .{ext}",
             output.display()
         ));
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err("regions and reserves are for machines with one flat memory; a Super Nintendo cartridge is banks of ROM".to_string());
+        return fail("regions and reserves are for machines with one flat memory; a Super Nintendo cartridge is banks of ROM".to_string());
     }
     let o = &layout.options;
     let mapping = match o.mapping.as_deref().map(str::to_ascii_lowercase).as_deref() {
@@ -121,7 +122,7 @@ pub fn build(
         Some("hirom") => Mapping::HiRom,
         Some("exhirom") => Mapping::ExHiRom,
         Some(other) => {
-            return Err(format!(
+            return fail(format!(
                 "options.mapping \"{other}\": lorom, hirom or exhirom"
             ));
         }
@@ -132,7 +133,7 @@ pub fn build(
         match (&input.asm, &input.bin, &input.prg, &input.symbols) {
             (Some(asm), None, None, None) => {
                 if input.bank.is_some() || input.at.is_some() {
-                    return Err(format!(
+                    return fail(format!(
                         "input {}: assembler sources choose their addresses with .org",
                         n + 1
                     ));
@@ -168,7 +169,7 @@ pub fn build(
                 });
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the Super Nintendo target takes asm and bin inputs",
                     n + 1
                 ));
@@ -180,6 +181,7 @@ pub fn build(
     defines.extend(cli_defines.iter().cloned());
     let mut symbols: Vec<(String, i64)> = Vec::new();
     let mut symbols_text = String::new();
+    let mut warnings = Vec::new();
     if !sources.is_empty() {
         let mut text = String::new();
         for s in &sources {
@@ -195,13 +197,8 @@ pub fn build(
             include_dirs: vec![base.to_path_buf()],
             ..rcasm::Options::default()
         };
-        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles).map_err(|errors| {
-            errors
-                .iter()
-                .map(|d| d.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        })?;
+        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles)?;
+        warnings.extend(asm.warnings.iter().cloned());
         for s in &asm.segments {
             pieces.push(Piece {
                 name: format!("code at ${:06X}", s.start),
@@ -218,7 +215,7 @@ pub fn build(
         symbols_text = rcasm::symbols_text(&asm, false, SymbolStyle::Rc);
     }
     if pieces.is_empty() {
-        return Err("no program: give [[input]] asm = [\"main.asm\"]".to_string());
+        return fail("no program: give [[input]] asm = [\"main.asm\"]".to_string());
     }
     for p in &mut pieces {
         p.offset = rom_offset(mapping, p.addr, p.bytes.len(), &p.name)?;
@@ -228,7 +225,7 @@ pub fn build(
             match last {
                 Ok(l) if l == p.offset + p.bytes.len() - 1 => {}
                 _ => {
-                    return Err(format!(
+                    return fail(format!(
                         "{} (${:06X}, {} bytes) crosses the end of a bank's ROM window; start the next part with its own .org",
                         p.name,
                         p.addr,
@@ -242,7 +239,7 @@ pub fn build(
     for pair in pieces.windows(2) {
         let end = pair[0].offset + pair[0].bytes.len();
         if pair[1].offset < end {
-            return Err(format!(
+            return fail(format!(
                 "{} (ROM offset ${:X}-${:X}) overlaps {} (from ${:X})",
                 pair[0].name,
                 pair[0].offset,
@@ -266,7 +263,7 @@ pub fn build(
         let n = layout::number(v).map_err(|e| format!("options.size: {e}"))?;
         let n = usize::try_from(n).map_err(|_| format!("options.size: {n} is not a size"))?;
         if !n.is_power_of_two() || n < used {
-            return Err(format!(
+            return fail(format!(
                 "options.size {n}: a power of two of at least the {used} bytes the program needs"
             ));
         }
@@ -314,7 +311,7 @@ pub fn build(
         })?;
         let reset16 = u16::try_from(reset & 0xFFFF).unwrap_or(0);
         if reset & 0xFFFF < 0x8000 {
-            return Err(format!(
+            return fail(format!(
                 "the reset code at {reset:#X} is not in the upper half of a bank ($8000-$FFFF): the CPU starts in bank 0 with the vector's 16-bit address"
             ));
         }
@@ -389,6 +386,7 @@ pub fn build(
         }
     );
     Ok(Build {
+        warnings,
         bytes: sfc.to_bytes(),
         notes,
         map,

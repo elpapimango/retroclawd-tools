@@ -20,6 +20,7 @@
 
 use crate::Build;
 use crate::layout::{self, Layout};
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::{M68kOptions, assemble_m68k, symbols_text};
 use std::path::{Path, PathBuf};
 
@@ -122,14 +123,14 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if ext != "iso" {
-        return Err(format!(
+        return fail(format!(
             "{}: a Mega-CD disc is written as .iso (a data track of 2048-byte sectors)",
             output.display()
         ));
@@ -159,13 +160,7 @@ pub fn build(
                         defines: defines.clone(),
                         ..M68kOptions::default()
                     };
-                    let asm =
-                        assemble_m68k(&src, &text, &opts, &rcasm::DiskFiles).map_err(|e| {
-                            e.iter()
-                                .map(|d| d.to_string())
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        })?;
+                    let asm = assemble_m68k(&src, &text, &opts, &rcasm::DiskFiles)?;
                     let image = asm.image();
                     if !image.is_empty() {
                         pieces.push((src.clone(), asm.origin, image));
@@ -187,7 +182,7 @@ pub fn build(
                 pieces.push((bin.clone(), at, bytes));
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the Mega-CD target takes `asm` and `bin` inputs (the IP at $FF0584 and up, the SP at $006000 and up)",
                     n + 1
                 ));
@@ -207,7 +202,7 @@ pub fn build(
                 ip.resize(off + bytes.len(), 0);
             }
             if ip[off..off + bytes.len()].iter().any(|b| *b != 0) {
-                return Err(format!("{name} overlaps other initial program code"));
+                return fail(format!("{name} overlaps other initial program code"));
             }
             ip[off..off + bytes.len()].copy_from_slice(bytes);
         } else if (SP_BASE..0x8_0000).contains(at) && end <= 0x8_0000 {
@@ -217,23 +212,23 @@ pub fn build(
             }
             sp[off..off + bytes.len()].copy_from_slice(bytes);
         } else if *at >= IP_BASE && *at < IP_BASE + SECURITY_LEN as u32 {
-            return Err(format!(
+            return fail(format!(
                 "{name} at ${at:06X}: the first ${SECURITY_LEN:X} bytes of the initial program are the security code; start the program at $FF0584"
             ));
         } else {
-            return Err(format!(
+            return fail(format!(
                 "{name} at ${at:06X}: the main CPU's initial program lives at $FF0584 and up, the sub program at $006000 and up"
             ));
         }
     }
     if ip.len() == SECURITY_LEN {
-        return Err(
+        return fail(
             "no initial program: assemble a source with `.org $FF0584` (the main CPU starts there)"
                 .to_string(),
         );
     }
     if sp.is_empty() {
-        return Err(
+        return fail(
             "no sub program: assemble a source with `.org $6000` and the SP module header"
                 .to_string(),
         );
@@ -261,7 +256,7 @@ pub fn build(
     let sp_start = ip_end;
     let sp_end = sp_start + align_up(sp.len(), SECTOR);
     if sp_end > SYSTEM_SECTORS * SECTOR {
-        return Err(format!(
+        return fail(format!(
             "the initial and sub programs take {} bytes: the system area (sectors 0-15) holds {}; load the rest from files",
             sp_end,
             SYSTEM_SECTORS * SECTOR
@@ -327,7 +322,7 @@ pub fn build(
     files.sort_by(|a, b| a.0.cmp(&b.0));
     for w in files.windows(2) {
         if w[0].0 == w[1].0 {
-            return Err(format!(
+            return fail(format!(
                 "two files are named {}",
                 String::from_utf8_lossy(&w[0].0)
             ));
@@ -347,7 +342,7 @@ pub fn build(
     for ((name, data), extent) in files.iter().zip(&extents) {
         let rec = dir_record(name, *extent, data.len() as u32, false);
         if dir.len() + rec.len() > SECTOR {
-            return Err("too many files for one directory sector (about 40)".to_string());
+            return fail("too many files for one directory sector (about 40)".to_string());
         }
         dir.extend(rec);
     }
@@ -425,6 +420,7 @@ pub fn build(
         disc.len()
     );
     Ok(Build {
+        warnings: Vec::new(),
         bytes: disc,
         notes,
         map,

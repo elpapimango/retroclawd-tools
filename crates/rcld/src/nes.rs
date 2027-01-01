@@ -17,6 +17,7 @@
 use crate::Build;
 use crate::layout::{self, Layout};
 use ines::{Ines, Mirroring};
+use rc_common::report::{Failure, fail};
 use rcasm::{Cpu, SymbolStyle};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -44,20 +45,20 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if ext != "nes" {
-        return Err(format!(
+        return fail(format!(
             "{}: a NES cartridge is written as .nes, not .{ext}",
             output.display()
         ));
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err("regions and reserves are for machines with one flat memory; a NES cartridge is banks of ROM".to_string());
+        return fail("regions and reserves are for machines with one flat memory; a NES cartridge is banks of ROM".to_string());
     }
     let o = &layout.options;
     let mut sources: Vec<String> = Vec::new();
@@ -66,7 +67,7 @@ pub fn build(
         match (&input.asm, &input.bin, &input.prg, &input.symbols) {
             (Some(asm), None, None, None) => {
                 if input.bank.is_some() || input.at.is_some() {
-                    return Err(format!(
+                    return fail(format!(
                         "input {}: assembler sources choose their banks with .bank and .org",
                         n + 1
                     ));
@@ -94,7 +95,7 @@ pub fn build(
                 });
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the NES target takes asm and bin inputs",
                     n + 1
                 ));
@@ -107,6 +108,7 @@ pub fn build(
     let mut symbols: Vec<(String, i64)> = Vec::new();
     let mut symbols_text = String::new();
     let mut pieces = raw;
+    let mut warnings = Vec::new();
     if !sources.is_empty() {
         let mut text = String::new();
         for s in &sources {
@@ -122,13 +124,8 @@ pub fn build(
             include_dirs: vec![base.to_path_buf()],
             ..rcasm::Options::default()
         };
-        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles).map_err(|errors| {
-            errors
-                .iter()
-                .map(|d| d.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        })?;
+        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles)?;
+        warnings.extend(asm.warnings.iter().cloned());
         for s in &asm.segments {
             pieces.push(Piece {
                 name: format!("code at bank {} ${:04X}", s.bank, s.start),
@@ -146,17 +143,17 @@ pub fn build(
         symbols_text = rcasm::symbols_text(&asm, false, SymbolStyle::Rc);
     }
     if pieces.is_empty() {
-        return Err("no program: give [[input]] asm = [\"main.asm\"]".to_string());
+        return fail("no program: give [[input]] asm = [\"main.asm\"]".to_string());
     }
     for p in &pieces {
         if p.start < 0x8000 {
-            return Err(format!(
+            return fail(format!(
                 "{}: ${:04X} is below $8000, where the cartridge's PRG ROM is mapped",
                 p.name, p.start
             ));
         }
         if p.start as usize + p.bytes.len() > 0x10000 {
-            return Err(format!("{}: runs past $FFFF", p.name));
+            return fail(format!("{}: runs past $FFFF", p.name));
         }
     }
 
@@ -185,7 +182,7 @@ pub fn build(
             None => (banks * BANK).next_power_of_two(),
         };
         if prg_len % BANK != 0 || prg_len < banks * BANK {
-            return Err(format!(
+            return fail(format!(
                 "options.size {prg_len}: the PRG ROM is a multiple of 16 KB and the banks used need {} bytes",
                 banks * BANK
             ));
@@ -204,14 +201,14 @@ pub fn build(
             None => 0x8000,
         };
         if !matches!(prg_len, 0x4000 | 0x8000) {
-            return Err(format!(
+            return fail(format!(
                 "options.size {prg_len}: a flat cartridge is 16 or 32 KB (use .bank for more)"
             ));
         }
         let window = 0x10000 - prg_len;
         for p in &mut pieces {
             if (p.start as usize) < window {
-                return Err(format!(
+                return fail(format!(
                     "{}: ${:04X} is below ${window:04X}, the start of a {} KB PRG ROM",
                     p.name,
                     p.start,
@@ -225,7 +222,7 @@ pub fn build(
     for pair in pieces.windows(2) {
         let end = pair[0].offset + pair[0].bytes.len();
         if pair[1].offset < end {
-            return Err(format!(
+            return fail(format!(
                 "{} (PRG offset ${:X}-${:X}) overlaps {} (from ${:X})",
                 pair[0].name,
                 pair[0].offset,
@@ -241,7 +238,7 @@ pub fn build(
         .max()
         .unwrap_or(0);
     if used > prg_len {
-        return Err(format!(
+        return fail(format!(
             "the program needs {used} bytes of PRG ROM but options.size is {prg_len}"
         ));
     }
@@ -309,7 +306,7 @@ pub fn build(
             let bytes =
                 std::fs::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
             if bytes.is_empty() || bytes.len() % 0x2000 != 0 {
-                return Err(format!(
+                return fail(format!(
                     "{}: CHR ROM is a multiple of 8 KB, this is {} bytes",
                     path.display(),
                     bytes.len()
@@ -333,7 +330,7 @@ pub fn build(
         Some("vertical") => Mirroring::Vertical,
         Some("four") | Some("four-screen") => Mirroring::FourScreen,
         Some(other) => {
-            return Err(format!(
+            return fail(format!(
                 "options.mirroring \"{other}\": horizontal, vertical or four"
             ));
         }
@@ -380,6 +377,7 @@ pub fn build(
         if banked { ", banked" } else { "" }
     );
     Ok(Build {
+        warnings,
         bytes,
         notes,
         map,

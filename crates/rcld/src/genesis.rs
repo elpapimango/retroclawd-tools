@@ -14,6 +14,7 @@
 
 use crate::Build;
 use crate::layout::{self, Layout};
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::{M68kOptions, assemble_m68k, symbols_text};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -42,20 +43,20 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if !matches!(ext.as_str(), "md" | "bin" | "gen") {
-        return Err(format!(
+        return fail(format!(
             "{}: a Mega Drive ROM is written as .md, .bin or .gen, not .{ext}",
             output.display()
         ));
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err(
+        return fail(
             "regions and reserves are not used for the Mega Drive: the sources place the ROM with .org"
                 .to_string(),
         );
@@ -83,7 +84,7 @@ pub fn build(
                 pieces.push((bin.clone(), at, bytes));
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the Mega Drive target takes asm and bin inputs",
                     n + 1
                 ));
@@ -113,12 +114,7 @@ pub fn build(
             include_dirs: vec![base.to_path_buf()],
             defines,
         };
-        let asm = assemble_m68k("layout", &text, &opts, &rcasm::DiskFiles).map_err(|e| {
-            e.iter()
-                .map(|d| d.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        })?;
+        let asm = assemble_m68k("layout", &text, &opts, &rcasm::DiskFiles)?;
         let image = asm.image();
         if !image.is_empty() {
             pieces.push(("assembled program".to_string(), asm.origin, image));
@@ -148,7 +144,7 @@ pub fn build(
         symbols_txt.push_str(&l.symbols_text);
     }
     if pieces.is_empty() {
-        return Err("no program: give [[input]] asm = [\"main.s\"]".to_string());
+        return fail("no program: give [[input]] asm = [\"main.s\"]".to_string());
     }
     let used = pieces
         .iter()
@@ -156,7 +152,7 @@ pub fn build(
         .max()
         .unwrap_or(0);
     if used > 0x40_0000 {
-        return Err(format!(
+        return fail(format!(
             "the program reaches ${used:X}: a Mega Drive cartridge is at most 4 MB"
         ));
     }
@@ -169,7 +165,7 @@ pub fn build(
         None => used.max(0x200).next_power_of_two().max(0x2_0000),
     };
     if size < used.max(0x200) || !size.is_multiple_of(2) {
-        return Err(format!(
+        return fail(format!(
             "options.size {size}: an even size of at least the {} bytes the program needs",
             used.max(0x200)
         ));
@@ -179,7 +175,7 @@ pub fn build(
     for (name, at, bytes) in &pieces {
         let at = *at as usize;
         if let Some(i) = (at..at + bytes.len()).find(|&i| covered[i]) {
-            return Err(format!("{name} overlaps earlier data at ${i:06X}"));
+            return fail(format!("{name} overlaps earlier data at ${i:06X}"));
         }
         rom[at..at + bytes.len()].copy_from_slice(bytes);
         covered[at..at + bytes.len()].fill(true);
@@ -249,7 +245,7 @@ pub fn build(
             None | Some("megadrive") => "SEGA MEGA DRIVE ",
             Some("genesis") => "SEGA GENESIS    ",
             Some(other) => {
-                return Err(format!("options.console \"{other}\": megadrive or genesis"));
+                return fail(format!("options.console \"{other}\": megadrive or genesis"));
             }
         };
         put_text(&mut rom, 0x100, 16, console);
@@ -312,6 +308,7 @@ pub fn build(
         }
     );
     Ok(Build {
+        warnings: Vec::new(),
         bytes: rom,
         notes,
         map,

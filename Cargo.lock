@@ -1078,6 +1078,7 @@ version = "0.6.9"
 dependencies = [
  "clap",
  "rc-common",
+ "rc-testkit",
  "rcld",
  "serde",
  "toml",
@@ -1140,6 +1141,7 @@ dependencies = [
  "rc-common",
  "rc-ines",
  "rc-sfc",
+ "rc-testkit",
  "rc-x68k",
  "rcasm",
  "rcdisk",
