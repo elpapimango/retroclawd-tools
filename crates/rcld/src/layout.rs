@@ -38,6 +38,19 @@ pub enum Machine {
     C64,
     /// The Commodore VIC-20: 6502 code behind a BASIC `SYS` line, written as a `.prg` or on a disk.
     Vic20,
+    /// The Commodore PET: 6502 code behind a BASIC `SYS` line at `$0401`, written as a `.prg` or on a disk.
+    Pet,
+    /// The ColecoVision: Z80 code in a cartridge of up to 32 KiB at `$8000`, written as a `.col`.
+    #[serde(rename = "colecovision")]
+    ColecoVision,
+    /// The MSX: Z80 code in a cartridge of up to 32 KiB at `$4000`, written as a `.rom`.
+    Msx,
+    /// The Game Boy: SM83 code in a cartridge of 32 KiB, written as a `.gb` with its header and checksums.
+    #[serde(rename = "gameboy")]
+    GameBoy,
+    /// The Game Boy Color: as the Game Boy, written as a `.gbc` with the colour flag.
+    #[serde(rename = "gameboy-color")]
+    GameBoyColor,
     /// The Commodore 128 in its own mode: 8502 code behind a BASIC 7 `SYS` line, written as a `.prg` or on a disk.
     C128,
     /// The Sinclair ZX81: Z80 code in a `REM` line, written as a `.p` or `.p81` program.
@@ -97,6 +110,11 @@ impl Machine {
         match self {
             Machine::C64 => "c64",
             Machine::Vic20 => "vic20",
+            Machine::Pet => "pet",
+            Machine::ColecoVision => "colecovision",
+            Machine::Msx => "msx",
+            Machine::GameBoy => "gameboy",
+            Machine::GameBoyColor => "gameboy-color",
             Machine::C128 => "c128",
             Machine::Zx81 => "zx81",
             Machine::Atari => "atari",
@@ -251,6 +269,7 @@ pub struct Options {
     pub prg_ram: Option<Value>,
     pub nes2: Option<bool>,
     pub banked: Option<bool>,
+    /// Game Boy: `title` (15 characters, default `name`), `cart_type` (the board byte, for RAM with `ram_size`), `version`.
     /// SNES: `lorom`, `hirom` or `exhirom`; FastROM; the title (21 characters); the cartridge type byte; the RAM size
     /// (a power-of-two exponent in KB); the country code; the version; whether to fix the checksum of a header the
     /// sources wrote themselves (default true).

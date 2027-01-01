@@ -547,3 +547,10 @@ fn debug_info_maps_addresses_to_lines_and_back() {
     assert!(rc_common::dbg::DebugInfo::parse("nothing").is_err());
     assert!(rc_common::dbg::DebugInfo::parse("rcdbg 1\nline 0 1 2 3\n").is_err());
 }
+
+/// A Commodore `.prg` begins with its load address in two bytes (what the KERNAL's `LOAD` reads), then the program.
+#[test]
+fn a_prg_begins_with_a_two_byte_load_address() {
+    let asm = run(Cpu::Mos6502, " .org $0801\n .byte 1,2,3\n").unwrap();
+    assert_eq!(rcasm::prg_image(&asm, 0).unwrap(), [0x01, 0x08, 1, 2, 3]);
+}

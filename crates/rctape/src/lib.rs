@@ -6,6 +6,7 @@
 
 pub mod c64;
 pub mod cpc;
+pub mod msx;
 pub mod records;
 pub mod spectrum;
 pub mod tzx;
@@ -25,7 +26,7 @@ pub enum Image {
     Vic20Tap(c64_tape::vic20::VideoStandard, c64_tape::Tape),
     C16Tap(c64_tape::ted::TedTape),
     T64(c64_tape::T64),
-    /// Atari `.cas` and ZX81 `.p` / `.p81`: records or one program, see [`records`].
+    /// Atari and MSX `.cas` and ZX81 `.p` / `.p81`: records or one program, see [`records`].
     Records(records::Records),
 }
 
@@ -60,6 +61,9 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Image, String> {
     if bytes.starts_with(b"FUJI") && lower.ends_with(".cas") {
         return Ok(Image::Records(records::parse_cas(bytes, &stem_of(name))?));
     }
+    if lower.ends_with(".cas") || bytes.starts_with(&msx_cas::MARKER) {
+        return Ok(Image::Records(msx::parse(bytes, &stem_of(name))?));
+    }
     for (ext, p81) in [(".p81", true), (".p", false), (".81", false)] {
         if lower.ends_with(ext) {
             return Ok(Image::Records(records::parse_zx81(
@@ -76,7 +80,7 @@ pub fn open(name: &str, bytes: &[u8]) -> Result<Image, String> {
         });
     }
     Err(format!(
-        "{name}: not a tape image I know (.tap, .tzx, .cdt, Atari .cas, ZX81 .p/.p81, Commodore .tap, .t64)"
+        "{name}: not a tape image I know (.tap, .tzx, .cdt, Atari and MSX .cas, ZX81 .p/.p81, Commodore .tap, .t64)"
     ))
 }
 

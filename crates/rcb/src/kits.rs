@@ -19,6 +19,31 @@ pub const ALL: &[Kit] = &[
         text: include_str!("../kits/vic20.inc"),
     },
     Kit {
+        machine: "pet",
+        about: "screen, PIAs, VIA sound, KERNAL calls",
+        text: include_str!("../kits/pet.inc"),
+    },
+    Kit {
+        machine: "colecovision",
+        about: "video chip, sound and controller ports, colours",
+        text: include_str!("../kits/colecovision.inc"),
+    },
+    Kit {
+        machine: "msx",
+        about: "BIOS calls, video chip, sound and keyboard ports, colours",
+        text: include_str!("../kits/msx.inc"),
+    },
+    Kit {
+        machine: "gameboy",
+        about: "hardware registers, memory",
+        text: include_str!("../kits/gameboy.inc"),
+    },
+    Kit {
+        machine: "gameboy-color",
+        about: "hardware registers, memory, colours",
+        text: include_str!("../kits/gameboy-color.inc"),
+    },
+    Kit {
         machine: "c128",
         about: "VIC-IIe, SID, CIAs, VDC and MMU ports, KERNAL calls",
         text: include_str!("../kits/c128.inc"),

@@ -14,7 +14,7 @@ name = "rcasset"
 path = "src/main.rs"
 
 [dependencies]
-rc-common = { path = "../rc-common", version = "0.6.9" }
+rc-common = { path = "../rc-common", version = "0.6.12" }
 png = "0.17"
 clap.workspace = true
 

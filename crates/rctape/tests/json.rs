@@ -115,3 +115,18 @@ fn commodore_tapes() {
     assert_eq!(t.result(&["list", "v.tap"])["region"], "PAL");
     assert_eq!(t.result(&["validate", "v.tap"])["ok"], true);
 }
+
+#[test]
+fn an_msx_tape() {
+    let t = rctape("msx");
+    std::fs::write(t.dir.join("code.bin"), [0xC9; 9]).unwrap();
+    let add = ["add", "a.cas", "code.bin", "--load", "0x9000"];
+    let r = t.result(&add);
+    assert_eq!(r["written"][0]["path"], "a.cas");
+    assert_eq!(t.result(&["list", "a.cas"])["records"][0]["kind"], "name");
+    assert_eq!(t.result(&["validate", "a.cas"])["ok"], true);
+    let r = t.result(&["extract", "a.cas", "-d", "out"]);
+    assert_eq!(r["written"], json!([{"path": "out/code.bin", "bytes": 16}]));
+    let gone = t.failure(&["add", "a.cas", "gone.bin", "--load", "0x9000"], 2);
+    assert_eq!(gone[0]["code"], "RC-IO-E001");
+}

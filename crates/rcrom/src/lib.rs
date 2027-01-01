@@ -1,10 +1,11 @@
-//! Mega Drive, PC Engine, NES, Super Nintendo, Master System and Game Gear ROM images: what is in them, and the repairs that are safe to make.
+//! Mega Drive, PC Engine, NES, Super Nintendo, Master System, Game Gear and Game Boy ROM images: what is in them, and the repairs that are safe to make.
 //!
 //! Every layout fact here is marked with where it comes from. `[H]` is the public documentation recalled (the Sega Mega Drive
 //! header at `$100`, the Super Magic Drive `.smd` interleave); nothing here is read from another emulator's source.
 #![forbid(unsafe_code)]
 
 pub mod atari;
+pub mod gb;
 pub mod md;
 pub mod nes;
 pub mod pce;
@@ -36,6 +37,9 @@ pub fn detect(bytes: &[u8], ext: &str) -> Option<&'static str> {
     }
     if nes::is_ines(bytes) {
         return Some("nes");
+    }
+    if matches!(ext, "gb" | "gbc") || gb::has_logo(bytes) {
+        return Some("gb");
     }
     if matches!(ext, "sfc" | "smc" | "swc" | "fig") {
         return Some("snes");

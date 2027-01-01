@@ -39,3 +39,25 @@ fn every_command() {
     assert_eq!(t.result(&["strip", "c.pce", "d.pce"])["removed_bytes"], 512);
     assert_eq!(t.failure(&["info", "gone.md"], 1)[0]["code"], "RC-IO-E001");
 }
+
+/// The header checksum is over `$134`-`$14C`, the ROM checksum the sum of every other byte (Pan Docs, "The Cartridge Header").
+#[test]
+fn a_game_boy_fix() {
+    let t = Tool {
+        name: "rcrom",
+        exe: env!("CARGO_BIN_EXE_rcrom"),
+        dir: folder("rcrom-gb"),
+    };
+    std::fs::write(t.dir.join("a.gb"), vec![0u8; 0x8000]).unwrap();
+    let r = t.result(&["fix", "a.gb"]);
+    // 25 zero bytes give -25; the ROM then holds only that byte
+    assert_eq!(
+        (&r["old_header_checksum"], &r["new_header_checksum"]),
+        (&json!(0), &json!(0xE7))
+    );
+    assert_eq!(
+        (&r["old_checksum"], &r["new_checksum"]),
+        (&json!(0), &json!(0xE7))
+    );
+    assert_eq!(r["written"], json!([{"path": "a.gb", "bytes": 0x8000}]));
+}

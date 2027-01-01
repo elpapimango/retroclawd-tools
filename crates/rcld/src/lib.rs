@@ -115,17 +115,24 @@ pub(crate) fn syntax_of(layout: &Layout) -> Result<rcasm::Syntax, String> {
 
 fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
     match (layout.machine, layout.cpu.as_deref()) {
-        (Machine::C64 | Machine::Vic20 | Machine::C128 | Machine::Atari, _) => {
+        (Machine::C64 | Machine::Vic20 | Machine::Pet | Machine::C128 | Machine::Atari, _) => {
             Ok(rcasm::Cpu::Mos6502)
         }
         (
-            Machine::Spectrum | Machine::Cpc | Machine::Zx81 | Machine::Sms | Machine::GameGear,
+            Machine::Spectrum
+            | Machine::Cpc
+            | Machine::Zx81
+            | Machine::Sms
+            | Machine::GameGear
+            | Machine::ColecoVision
+            | Machine::Msx,
             _,
         ) => Ok(rcasm::Cpu::Z80),
         (Machine::PcEngine | Machine::PcEngineCd, _) => Ok(rcasm::Cpu::Huc6280),
         (Machine::Nes | Machine::Atari2600 | Machine::Atari5200 | Machine::Atari7800, _) => {
             Ok(rcasm::Cpu::Mos6502)
         }
+        (Machine::GameBoy | Machine::GameBoyColor, _) => Ok(rcasm::Cpu::Sm83),
         (Machine::Lynx, _) => Ok(rcasm::Cpu::Sc02),
         (Machine::Snes, _) => Ok(rcasm::Cpu::W65816),
         (
@@ -145,6 +152,7 @@ fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
         }
         (Machine::Generic, Some("6502" | "6510" | "8502")) => Ok(rcasm::Cpu::Mos6502),
         (Machine::Generic, Some("z80")) => Ok(rcasm::Cpu::Z80),
+        (Machine::Generic, Some("sm83")) => Ok(rcasm::Cpu::Sm83),
         (Machine::Generic, Some("huc6280")) => Ok(rcasm::Cpu::Huc6280),
         (Machine::Generic, Some("65sc02")) => Ok(rcasm::Cpu::Sc02),
         (Machine::Generic, Some(other)) => Err(format!("cpu \"{other}\": 6502 or z80")),

@@ -12,7 +12,7 @@ rcdisk list games.d64 --json
 ```json
 {
   "tool": "rcasm",
-  "version": "0.6.9",
+  "version": "0.6.12",
   "schema": 1,
   "ok": false,
   "exit": 1,
@@ -154,7 +154,7 @@ job that wants none of them looks for `"severity": "warning"` in `diagnostics`.
 | `rcar create`, `add`, `delete` | `members` (their number) |
 | `rcasset` | `width`, `height`, `colours` |
 | `rcrom info` | `kind`, `fields` (by name), `notes` |
-| `rcrom fix` / `strip` | `old_checksum`, `new_checksum`, `rom_end_set` / `removed_bytes` |
+| `rcrom fix` / `strip` | `old_checksum`, `new_checksum`, `rom_end_set`, and for a Game Boy ROM `old_header_checksum`, `new_header_checksum` / `removed_bytes` |
 
 ## When the shape changes
 

@@ -4,7 +4,7 @@ exclude = ["fuzz"]
 members = ["crates/rc-common", "crates/rcasm", "crates/rcdis", "crates/rcdisk", "crates/rcchd", "crates/rctape", "crates/rcsnap", "crates/rcld", "crates/rcar", "crates/rcb", "crates/rcasset", "crates/rcrom", "crates/rc-testkit"]
 
 [workspace.package]
-version = "0.6.9"
+version = "0.6.12"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/elpapimango/retroclawd-tools"
@@ -27,6 +27,9 @@ machine = { package = "rc-machine", version = "0.1" }
 huc6280 = { package = "rc-huc6280", version = "0.1" }
 w65c816 = { package = "rc-w65c816", version = "0.1" }
 sh2 = { package = "rc-sh2", version = "0.1" }
+sm83 = { package = "rc-sm83", version = "0.1" }
+msx-cas = { package = "rc-msx-cas", version = "0.1" }
+v30 = { package = "rc-v30", version = "0.1" }
 spc700 = { package = "rc-spc700", version = "0.1" }
 ines = { package = "rc-ines", version = "0.1" }
 sfc = { package = "rc-sfc", version = "0.1" }

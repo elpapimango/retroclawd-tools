@@ -394,6 +394,86 @@ fn sega_cartridge(c: &mut Ctx) -> Result<Made, String> {
     Ok(Made { bytes, pieces })
 }
 
+/// The ColecoVision's 36 bytes at `$8000`: start without the title screen, no tables, the entry, then the RST and interrupt vectors, which return.
+fn coleco_header(entry: u16) -> Vec<u8> {
+    let mut h = vec![0x55, 0xAA, 0, 0, 0, 0, 0, 0, 0, 0];
+    h.extend_from_slice(&entry.to_le_bytes());
+    for _ in 0..7 {
+        h.extend_from_slice(&[0xC9, 0, 0]); // RET
+    }
+    h.extend_from_slice(&[0xED, 0x45, 0]); // RETN: the picture's interrupt
+    h
+}
+
+/// The MSX's 16 bytes at `$4000`: `AB` and where the program starts.
+fn msx_header(entry: u16) -> Vec<u8> {
+    let mut h = b"AB".to_vec();
+    h.extend_from_slice(&entry.to_le_bytes());
+    h.resize(16, 0);
+    h
+}
+
+/// A cartridge of 16 or 32 KiB from `base`. A program with nothing at `base` gets the header, one that starts there brings its own.
+fn z80_cartridge(c: &mut Ctx, base: u16, header: fn(u16) -> Vec<u8>) -> Result<Made, String> {
+    let mut pieces = c.user.clone();
+    if c.lowest() != Some(base) {
+        let (e, _) = c.need_entry("the cartridge")?;
+        pieces.push(Piece {
+            name: "cartridge header".to_string(),
+            start: base,
+            bytes: header(e),
+        });
+    }
+    let pieces = c.checked(pieces)?;
+    let top = pieces.iter().map(Piece::end).max().unwrap_or(0);
+    let size = if top <= u32::from(base) + 0x4000 {
+        0x4000
+    } else {
+        0x8000
+    };
+    let bytes = rom_image(c, &pieces, u32::from(base), size)?;
+    Ok(Made { bytes, pieces })
+}
+
+/// A Game Boy cartridge of 32 KiB. A program with nothing in `$0100-$014F` gets the header and its checksums; one that puts something
+/// there brings its own, which is left as it is.
+fn game_boy_cartridge(c: &mut Ctx) -> Result<Made, String> {
+    const HEADER: u16 = 0x100;
+    let own = c
+        .user
+        .iter()
+        .any(|p| u32::from(p.start) < rcrom::gb::HEADER_END as u32 && p.end() > HEADER.into());
+    let mut pieces = c.user.clone();
+    if !own {
+        let (entry, _) = c.need_entry("the cartridge")?;
+        let o = &c.layout.options;
+        let header = rcrom::gb::header(&rcrom::gb::Header {
+            entry,
+            title: o.title.clone().unwrap_or_else(|| c.name.clone()),
+            color: c.layout.machine == Machine::GameBoyColor,
+            board: o.cart_type.unwrap_or(0),
+            ram_size: o.ram_size.unwrap_or(0),
+            version: o.version.unwrap_or(0),
+        });
+        pieces.push(Piece {
+            name: "cartridge header".to_string(),
+            start: HEADER,
+            bytes: header.to_vec(),
+        });
+    }
+    let pieces = c.checked(pieces)?;
+    let mut bytes = rom_image(c, &pieces, 0, 0x8000)?;
+    if own {
+        c.notes.push(
+            "the program brings its own header: `rcrom info` checks it, `rcrom fix` writes its checksums"
+                .to_string(),
+        );
+    } else {
+        rcrom::gb::fix(&mut bytes)?;
+    }
+    Ok(Made { bytes, pieces })
+}
+
 fn bin(c: &mut Ctx) -> Result<Made, String> {
     let pieces = c.checked(c.user.clone())?;
     let (start, bytes) = place::image(&pieces, c.layout.gaps, c.fill, &mut c.notes)?;
@@ -761,6 +841,11 @@ fn can_make(machine: Machine) -> &'static str {
     match machine {
         Machine::C64 => ".prg .d64 .d81 .crt .bin",
         Machine::Vic20 => ".prg .d64 .bin",
+        Machine::Pet => ".prg .d64 .bin",
+        Machine::ColecoVision => ".col .rom .bin",
+        Machine::Msx => ".rom .bin",
+        Machine::GameBoy => ".gb .bin",
+        Machine::GameBoyColor => ".gbc .bin",
         Machine::C128 => ".prg .d64 .d71 .d81 .bin",
         Machine::Zx81 => ".p .p81 .bin",
         Machine::Atari => ".xex .car .bin",
@@ -834,6 +919,11 @@ pub fn emit(
             let base = vic20_basic_start(&c)?;
             cbm_disk(&mut c, "d64", base)
         }
+        (Machine::Pet, "prg") => cbm_prg(&mut c, 0x0401),
+        (Machine::Pet, "d64") => cbm_disk(&mut c, "d64", 0x0401),
+        (Machine::ColecoVision, "col" | "rom") => z80_cartridge(&mut c, 0x8000, coleco_header),
+        (Machine::Msx, "rom") => z80_cartridge(&mut c, 0x4000, msx_header),
+        (Machine::GameBoy, "gb") | (Machine::GameBoyColor, "gbc") => game_boy_cartridge(&mut c),
         (Machine::C128, "prg") => cbm_prg(&mut c, 0x1C01),
         (Machine::C128, "d64") => cbm_disk(&mut c, "d64", 0x1C01),
         (Machine::C128, "d71") => cbm_disk(&mut c, "d71", 0x1C01),

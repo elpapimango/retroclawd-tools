@@ -4,7 +4,7 @@ use rc_common::json::Json;
 use rc_common::report::{Failure, Report, Tool, Written};
 use rc_common::{parse_address, parse_args, read_file, read_text};
 use rcasm::Cpu;
-use rcdis::{Options, disassemble};
+use rcdis::{Disassembly, Options, disassemble};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -22,7 +22,7 @@ struct Cli {
     /// The file to disassemble: a raw binary, or a .prg (the load address is read from its header).
     file: PathBuf,
 
-    /// CPU: 6502 (also 6510, 8502) or z80.
+    /// CPU: 6502 (also 6510, 8502), 65sc02, z80, sm83 (Game Boy), huc6280, 65816, spc700, sh2, v30 or 68000 to 68040.
     #[arg(long, short = 'c')]
     cpu: String,
 
@@ -140,11 +140,18 @@ fn run(cli: &Cli) -> Result<Report, Failure> {
         return run_65816(cli);
     }
     if Cpu::parse(&cli.cpu) == Some(Cpu::Sh2) {
-        return run_sh2(cli);
+        return run_sweep(cli, "SH-2", |body, org, comments| {
+            rcdis::sh2::disassemble(body, &rcdis::sh2::Sh2Options { org, comments })
+        });
+    }
+    if Cpu::parse(&cli.cpu) == Some(Cpu::V30) {
+        return run_sweep(cli, "V30", |body, org, comments| {
+            rcdis::v30::disassemble(body, &rcdis::v30::V30Options { org, comments })
+        });
     }
     let Some(cpu) = Cpu::parse(&cli.cpu) else {
         return fail(format!(
-            "unknown CPU \"{}\" (6502, 65sc02, z80, huc6280, 65816, spc700, sh2, 68000, 68008, 68010, 68020, 68030 or 68040)",
+            "unknown CPU \"{}\" (6502, 65sc02, z80, huc6280, 65816, spc700, sh2, v30, sm83, 68000, 68008, 68010, 68020, 68030 or 68040)",
             cli.cpu
         ));
     };
@@ -316,11 +323,18 @@ fn run_65816(cli: &Cli) -> Result<Report, Failure> {
     )
 }
 
-/// `--cpu sh2`: a linear sweep over a raw file, with 32-bit addresses.
-fn run_sh2(cli: &Cli) -> Result<Report, Failure> {
+/// `--cpu sh2` and `--cpu v30`: a linear sweep over a raw file, with addresses of more than 16 bits. `sweep` takes the bytes,
+/// the address of the first and whether to add comments.
+fn run_sweep(
+    cli: &Cli,
+    name: &str,
+    sweep: impl Fn(&[u8], u32, bool) -> Result<Disassembly, String>,
+) -> Result<Report, Failure> {
     let raw = read_file(&cli.file)?;
     let Some(org) = &cli.org else {
-        return fail("an SH-2 file needs --org <address> (the address of its first byte)");
+        return fail(format!(
+            "a raw {name} file needs --org <address> (the address of its first byte)"
+        ));
     };
     let org = match rc_common::parse_number(org).map(u32::try_from) {
         Ok(Ok(a)) => a,
@@ -333,18 +347,14 @@ fn run_sh2(cli: &Cli) -> Result<Report, Failure> {
     let body = &raw[cli.skip..];
     let body = &body[..cli.length.map_or(body.len(), |l| l.min(body.len()))];
     if !cli.entry.is_empty() || cli.follow || !cli.data.is_empty() || !cli.symbols.is_empty() {
-        return fail(
-            "the SH-2 disassembler is a linear sweep: --entry, --follow, --data and --symbols are not available",
-        );
+        return fail(format!(
+            "the {name} disassembler is a linear sweep: --entry, --follow, --data and --symbols are not available"
+        ));
     }
     let Some(org) = org.checked_add(cli.skip as u32) else {
         return fail("the start address passes the address space");
     };
-    let opts = rcdis::sh2::Sh2Options {
-        org,
-        comments: cli.addresses,
-    };
-    let result = match rcdis::sh2::disassemble(body, &opts) {
+    let result = match sweep(body, org, cli.addresses) {
         Ok(r) => r,
         Err(e) => return fail(e),
     };

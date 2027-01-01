@@ -4,6 +4,11 @@ pub fn template(machine: &str) -> Option<&'static str> {
     Some(match machine {
         "c64" => C64,
         "vic20" => VIC20,
+        "pet" => PET,
+        "colecovision" => COLECOVISION,
+        "msx" => MSX,
+        "gameboy" => GAMEBOY,
+        "gameboy-color" => GAMEBOY_COLOR,
         "c128" => C128,
         "zx81" => ZX81,
         "spectrum" => SPECTRUM,
@@ -228,6 +233,70 @@ asm = ["main.asm"]               # 6502 sources; the first byte of the code goes
 # memory = "unexpanded"          # where BASIC starts: unexpanded $1001 (default), "3k" $0401, "8k" (or more) $1201
 # basic_stub = true              # 10 SYS <entry> at that address (default: on when the code does not start there)
 # disk_name = "MY GAME"
+"#;
+
+const PET: &str = r#"# rcld layout for the Commodore PET.  rcld build this-file.toml
+machine = "pet"
+name = "MYGAME"
+entry = "start"
+output = "mygame.prg"            # .prg  .d64  .bin
+
+[[input]]
+asm = ["main.asm"]               # 6502 sources; BASIC keeps its program at $0401
+
+[options]
+# basic_stub = true              # 10 SYS <entry> at $0401 (default: on when the code does not start there)
+# disk_name = "MY GAME"
+"#;
+
+const COLECOVISION: &str = r#"# rcld layout for the ColecoVision.  rcld build this-file.toml
+machine = "colecovision"
+name = "MYGAME"
+entry = "start"
+output = "mygame.col"            # .col  .bin
+
+[[input]]
+asm = ["main.asm"]               # Z80 sources from $8024; code at $8000 brings its own header
+"#;
+
+const MSX: &str = r#"# rcld layout for the MSX.  rcld build this-file.toml
+machine = "msx"
+name = "MYGAME"
+entry = "start"
+output = "mygame.rom"            # .rom  .bin
+
+[[input]]
+asm = ["main.asm"]               # Z80 sources from $4010; code at $4000 brings its own header
+"#;
+
+const GAMEBOY: &str = r#"# rcld layout for the Game Boy.  rcld build this-file.toml
+machine = "gameboy"
+name = "MYGAME"                  # the title in the header, 15 characters
+entry = "start"
+output = "mygame.gb"             # .gb  .bin
+
+[[input]]
+asm = ["main.asm"]               # SM83 sources from $0150 (interrupts at $0040-$0060), up to $7FFF
+
+[options]
+# version = 0
+# cart_type = 9                  # the board: 0 ROM only, 9 RAM and battery
+# ram_size = 2                   # 2: 8 KiB
+"#;
+
+const GAMEBOY_COLOR: &str = r#"# rcld layout for the Game Boy Color.  rcld build this-file.toml
+machine = "gameboy-color"
+name = "MYGAME"                  # the title in the header, 15 characters
+entry = "start"
+output = "mygame.gbc"            # .gbc  .bin
+
+[[input]]
+asm = ["main.asm"]               # SM83 sources from $0150 (interrupts at $0040-$0060), up to $7FFF
+
+[options]
+# version = 0
+# cart_type = 9                  # the board: 0 ROM only, 9 RAM and battery
+# ram_size = 2                   # 2: 8 KiB
 "#;
 
 const C128: &str = r#"# rcld layout for the Commodore 128 (its own mode, not the C64's).  rcld build this-file.toml

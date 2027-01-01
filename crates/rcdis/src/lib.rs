@@ -10,6 +10,7 @@
 
 pub mod m68k;
 pub mod sh2;
+pub mod v30;
 pub mod w65816;
 
 use machine::SymbolTable;
@@ -98,9 +99,13 @@ fn decode(cpu: Cpu, image: &[u8], at: usize, addr: u16) -> Option<Insn> {
         Cpu::Huc6280 => huc6280::disassemble::disassemble(window, addr),
         Cpu::Sc02 => rcasm::cmos::disassemble(window, addr),
         Cpu::Spc700 => spc700::disassemble::disassemble(window, addr),
+        Cpu::Sm83 => match sm83::disassemble::disassemble_at(window, addr) {
+            (text, _) if text.starts_with('.') => return None, // no instruction
+            insn => insn,
+        },
         // the 65816 has its own sweep (`w65816`): 24-bit addresses and the register widths
-        // the SH-2 has 32-bit addresses and no sweep yet
-        Cpu::W65816 | Cpu::Sh2 => return None,
+        // the SH-2 and the V30 have their own too, with 32 and 20-bit addresses
+        Cpu::W65816 | Cpu::Sh2 | Cpu::V30 => return None,
     };
     if len == 0 || at + len > image.len() {
         return None;
@@ -110,9 +115,10 @@ fn decode(cpu: Cpu, image: &[u8], at: usize, addr: u16) -> Option<Insn> {
     let (flow, reference) = match cpu {
         Cpu::Mos6502 => flow_6502(&text),
         Cpu::Z80 => flow_z80(&text),
+        Cpu::Sm83 => flow_sm83(&text),
         Cpu::Huc6280 | Cpu::Sc02 => flow_huc6280(&text),
         Cpu::Spc700 => flow_spc700(&text),
-        Cpu::W65816 | Cpu::Sh2 => unreachable!("handled above"),
+        Cpu::W65816 | Cpu::Sh2 | Cpu::V30 => unreachable!("handled above"),
     };
     Some(Insn {
         text,
@@ -237,6 +243,31 @@ fn flow_z80(text: &str) -> (Flow, Option<u16>) {
     }
 }
 
+fn flow_sm83(text: &str) -> (Flow, Option<u16>) {
+    let (mnemonic, operand) = text.split_once(' ').unwrap_or((text, ""));
+    let target = parse_hex_token(operand.rsplit(',').next().unwrap_or(""));
+    let go = |falls_through, target| Flow {
+        falls_through,
+        target,
+    };
+    match mnemonic {
+        // `jp hl` has no target
+        "jp" | "jr" => (go(operand.contains(','), target), None),
+        "call" | "rst" => (go(true, target), None),
+        "ret" => (go(!operand.is_empty(), None), None),
+        "reti" => (go(false, None), None),
+        _ => {
+            // `($nnnn)`: a memory operand
+            let reference = operand
+                .split(['(', ')'])
+                .nth(1)
+                .filter(|p| p.len() == 5)
+                .and_then(parse_hex_token);
+            (go(true, None), reference)
+        }
+    }
+}
+
 /// Whether the assembler turns `text` back into exactly `bytes`.
 fn assembles_back(cpu: Cpu, text: &str, addr: u16, bytes: &[u8]) -> bool {
     let (mnemonic, operand) = text.split_once(' ').unwrap_or((text, ""));
@@ -274,6 +305,9 @@ pub fn disassemble(image: &[u8], opts: &Options) -> Result<Disassembly, String> 
     }
     if opts.cpu == Cpu::Sh2 {
         return Err("the SH-2 is disassembled by rcdis::sh2 (32-bit addresses)".to_string());
+    }
+    if opts.cpu == Cpu::V30 {
+        return Err("the V30 is disassembled by rcdis::v30 (20-bit addresses)".to_string());
     }
     let org = opts.org as usize;
     let end = org + image.len();

@@ -11,8 +11,10 @@ pub mod expr;
 mod huc6280;
 pub mod m68k;
 mod sh2;
+mod sm83;
 mod spc700;
 pub mod text;
+mod v30;
 pub mod vasm;
 mod w65816;
 
@@ -46,6 +48,8 @@ pub fn flat_image(asm: &Assembly, fill: u8) -> Result<(u32, Vec<u8>), String> {
 /// A C64-style `.prg`: the load address (little endian) followed by the flat image.
 pub fn prg_image(asm: &Assembly, fill: u8) -> Result<Vec<u8>, String> {
     let (start, image) = flat_image(asm, fill)?;
+    let start = u16::try_from(start)
+        .map_err(|_| format!("a .prg cannot load at ${start:X}: its load address has 16 bits"))?;
     let mut out = start.to_le_bytes().to_vec();
     out.extend(image);
     Ok(out)

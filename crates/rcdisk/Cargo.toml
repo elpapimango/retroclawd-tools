@@ -15,7 +15,7 @@ path = "src/main.rs"
 
 [dependencies]
 atari-media.workspace = true
-rc-common = { path = "../rc-common", version = "0.6.9" }
+rc-common = { path = "../rc-common", version = "0.6.12" }
 cbm-dos.workspace = true
 d64.workspace = true
 d71.workspace = true
@@ -29,4 +29,4 @@ clap.workspace = true
 
 [dev-dependencies]
 rc-testkit = { path = "../rc-testkit" }
-rcasm = { path = "../rcasm", version = "0.6.9" }
+rcasm = { path = "../rcasm", version = "0.6.12" }

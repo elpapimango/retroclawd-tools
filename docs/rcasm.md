@@ -158,6 +158,22 @@ A constant that does not fit an immediate stands in a literal pool: `mov.l big,r
 and `.align 4` before `.long` puts it where the processor reads it. Data is big endian, addresses are 31 bits, `.long` is a directive of every CPU. The pool is written by hand and delay slots are the
 program's own: nothing is moved or filled in. There is no object form (`-f obj`): sources are assembled together.
 
+## The Game Boy's SM83 (`--cpu sm83`)
+
+`--cpu sm83` (also `gbz80`, `lr35902`, `gameboy`) takes the syntax of Pan Docs: `ld a,(hl+)`, `ldh a,($ff44)`, `ld ($ff00+c),a`,
+`ld hl,sp-2`, `add sp,5`, `jp hl`, `swap a`. RGBDS's spellings of an instruction are read too (`[hl]`, `[hli]`, `ldh [$44],a`), its directives are not.
+`ldh` takes the whole address or its low byte; `ld a,($ff44)` is not shortened to it.
+
+## The V30 (`--cpu v30`)
+
+`--cpu v30` (also `v20`, `v25`, `v35`, `upd70116`, `upd70330`: one instruction set, the V25 and V35 additions included) takes NEC's syntax, not Intel's: `mov aw,[bw+ix+$12]`, `add byte [$1234],$05`, `mov aw,ds1:[iy]`,
+`mov ds0,bp,[bw]`, `rep movbkw`, `ds1: movbkb`, `test1 byte [bw],7`, `br short label`, `br far $1000:$0000`. Registers are `aw cw dw bw sp bp ix iy` and `al ... bh`, segments `ds1 ps ss ds0`.
+Where no register gives the size, `byte` or `word` in front of the operand does. The shortest displacement and immediate that fit are taken; `[bw+$0002]` (four digits) or a symbol defined later takes the word.
+`shl aw,1` is the short encoding and `shl aw,$01` the one with a constant. The second encoding of an instruction that has two carries a suffix: `.s` (`mov.s aw,cw`, `push.s $3f`) or, for the accumulator, `.l` (`add.l al,$05`).
+
+Addresses are 20 bits, so `.org $F0000` works and labels are places in the 1 MiB. Branches and calls go by distance. Where a 16-bit offset is wanted, cut the label down (`mov ix,table & $FFFF`) or put the code at its offset with `.phase`.
+Data is little endian. The 8080 mode has no mnemonics (`brkem` itself does), and there is no object form (`-f obj`).
+
 ## The 65816 and the SPC700 (`--cpu 65816`, `--cpu spc700`)
 
 Both back ends take their encoding table from the CPU crates' disassemblers (`rc-w65c816`, `rc-spc700`), so every instruction the debugger shows assembles.
