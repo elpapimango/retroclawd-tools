@@ -12,6 +12,8 @@ shared `rc-common`. It is released on its own (crates.io and GitHub releases), s
 - The integration suite and scenario runner (`rc-scenarios`, `rc-suite`) run the emulator and stay in the retroclawd repository.
 - Test approach: a test earns its place by being judged from outside (a third-party program, a published document, another emulator read as
   a black box); a case that only checks our own plumbing does not. Fuzz targets are in `fuzz/` (cargo-fuzz, excluded from the workspace).
+- `--json` (every tool) is a contract: [docs/ai-usage.md](docs/ai-usage.md) has the document, the exit statuses and the diagnostic codes. Any change to the
+  JSON shape bumps `schema` (`SCHEMA` in `crates/rc-common/src/report.rs`, a new `docs/schema/rc-output-vN.json`); a new kind of problem gets a new code.
 - Release order (dependencies first): `rc-common`, `rcasm`, then `rcdis`, `rcdisk`, `rctape`, `rcsnap`, `rcchd`, `rcar`, `rcld`.
 - Commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`.
 

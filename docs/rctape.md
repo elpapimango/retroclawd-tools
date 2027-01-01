@@ -1,9 +1,9 @@
 # rctape
 
 ```
-rctape list      TAPE [--json]
-rctape info      TAPE [--json]
-rctape validate  TAPE [--json]                  exit status 1 when there are problems
+rctape list      TAPE
+rctape info      TAPE
+rctape validate  TAPE                           exit status 1 when there are problems
 rctape extract   TAPE [BLOCKS] [-d DIR | -o FILE] [--raw] [--force]
 rctape cat       TAPE BLOCK [--hex | --basic]
 rctape cut       TAPE BLOCKS -o OUT [--lossy] [--force]
@@ -17,6 +17,8 @@ rctape add       TAPE FILES... [--type code|basic|data] [--name N] [--load A] [-
 rctape convert   INPUT OUTPUT [--lossy] [--force]
 rctape from-prg  INPUT.prg OUTPUT.tap [--region pal|ntsc] [--name NAME] [--force]
 ```
+
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
 
 `rm`, `cleanup` and `add` change TAPE in place (the file is replaced atomically); `-o` writes a copy instead. Nothing
 else overwrites an existing file without `--force`. Block numbers start at 1, as `list` prints them: `3`, `2-5`,
@@ -60,7 +62,7 @@ rctape validate pattern-pal.tap
 The shared `c64-tape::vic20` API owns parsing and exact-duration writing.
 It checks TAP v0/v1, platform 1, PAL/NTSC, reserved byte, declared size,
 complete escapes and positive durations, with a 32 MiB payload bound.
-`info --json` includes exact cycles/clock and rounded seconds.
+The result of `info --json` has the exact cycles/clock and rounded seconds.
 Validation is **structural only**: it does not decode recorded files or check
 their checksums. Normalization preserves pulse duration/order and region;
 it does not convert C64 timing, another VIC region, or TED half-waves.

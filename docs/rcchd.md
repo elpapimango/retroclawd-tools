@@ -20,6 +20,8 @@ rcchd dumpmeta    -i FILE -t TAG [-ix N] [-o FILE] [-f]
 rcchd listtemplates
 ```
 
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
+
 The short options of more than one letter (`-ip`, `-hs`, `-np`, ...) are chdman's, and are also available as long options
 (`--inputparent`, `--hunksize`, `--numprocessors`, ...). Nothing overwrites an existing file without `-f` / `--force`.
 `addmeta`, `delmeta` and `verify --fix` change the file in place.

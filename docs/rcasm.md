@@ -18,6 +18,8 @@ rcasm [options] <source.asm>
       --force                 overwrite output files that exist
 ```
 
+`--json` prints the outcome as one JSON document: [ai-usage.md](ai-usage.md).
+
 Errors read `file:line: message`; the exit status is 1 when there are any. An existing output file is never
 overwritten without `--force`.
 

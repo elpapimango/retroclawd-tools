@@ -6,6 +6,8 @@ rcld inspect   IMAGE.xex
 rcld template  c64|vic20|c128|zx81|spectrum|cpc
 ```
 
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
+
 `rcld` is the last step of the tool chain: it takes what `rcasm` makes (or raw binaries and `.prg` files), puts it in
 memory, **checks** that nothing overlaps, leaves its region or sits on a reserved range, and writes the image the
 output's extension asks for. There are no object files: the sources named in a layout are assembled together as one
