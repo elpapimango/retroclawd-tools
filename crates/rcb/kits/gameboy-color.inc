@@ -1,0 +1,72 @@
+; Game Boy Color: hardware registers and memory (Pan Docs)
+rP1         = $FF00          ; write: bit 4 clear shows the directions, bit 5 clear the buttons; read: bits 0-3 (0 = pressed)
+rSB         = $FF01
+rSC         = $FF02
+rDIV        = $FF04
+rTIMA       = $FF05
+rTMA        = $FF06
+rTAC        = $FF07
+rIF         = $FF0F          ; interrupts asked for; bits: 0 vertical blank, 1 STAT, 2 timer, 3 serial, 4 keys
+rNR10       = $FF10          ; sound 1: sweep, length and duty, envelope, frequency
+rNR11       = $FF11
+rNR12       = $FF12
+rNR13       = $FF13
+rNR14       = $FF14
+rNR21       = $FF16          ; sound 2
+rNR22       = $FF17
+rNR23       = $FF18
+rNR24       = $FF19
+rNR30       = $FF1A          ; sound 3: wave RAM at $FF30-$FF3F
+rNR31       = $FF1B
+rNR32       = $FF1C
+rNR33       = $FF1D
+rNR34       = $FF1E
+rNR41       = $FF20          ; sound 4: noise
+rNR42       = $FF21
+rNR43       = $FF22
+rNR44       = $FF23
+rNR50       = $FF24          ; volume left and right
+rNR51       = $FF25          ; which sound goes where
+rNR52       = $FF26          ; bit 7: sound on
+rLCDC       = $FF40          ; bits: 7 on, 6 window map, 5 window, 4 tiles at $8000, 3 map, 2 8 x 16 sprites, 1 sprites, 0 background
+rSTAT       = $FF41
+rSCY        = $FF42
+rSCX        = $FF43
+rLY         = $FF44          ; the line being drawn: 144 and up is the vertical blank
+rLYC        = $FF45
+rDMA        = $FF46          ; write: copy 160 bytes from this page to OAM (wait for it in HRAM)
+rBGP        = $FF47          ; colours 0-3, two bits each: 0 white, 3 black
+rOBP0       = $FF48
+rOBP1       = $FF49
+rWY         = $FF4A
+rWX         = $FF4B          ; the window's left edge plus 7
+rIE         = $FFFF
+; memory
+VRAM        = $8000
+MAP0        = $9800          ; 32 x 32 tile numbers
+MAP1        = $9C00
+SRAM        = $A000
+WRAM        = $C000
+STACK       = $E000
+OAM         = $FE00          ; 40 sprites: y + 16, x + 8, tile, attributes
+HRAM        = $FF80
+; the vertical blank, line interrupt, timer, serial and key interrupts call $40, $48, $50, $58 and $60
+; the Game Boy Color's own registers
+rKEY1       = $FF4D          ; write 1, then STOP: change the speed; bit 7: double speed
+rVBK        = $FF4F          ; video RAM bank
+rHDMA1      = $FF51          ; copy to video RAM: source, destination, length and start
+rHDMA2      = $FF52
+rHDMA3      = $FF53
+rHDMA4      = $FF54
+rHDMA5      = $FF55
+rBCPS       = $FF68          ; background palettes: index, bit 7 counts up after a write
+rBCPD       = $FF69          ; their data, low byte first
+rOCPS       = $FF6A          ; sprite palettes
+rOCPD       = $FF6B
+rSVBK       = $FF70          ; work RAM bank at $D000
+; colours: five bits each of red, green, blue from bit 0
+BLACK       = $0000
+RED         = $001F
+GREEN       = $03E0
+BLUE        = $7C00
+WHITE       = $7FFF

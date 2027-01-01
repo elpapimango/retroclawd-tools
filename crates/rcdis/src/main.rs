@@ -20,7 +20,7 @@ struct Cli {
     /// The file to disassemble: a raw binary, or a .prg (the load address is read from its header).
     file: PathBuf,
 
-    /// CPU: 6502 (also 6510, 8502) or z80.
+    /// CPU: 6502 (also 6510, 8502), 65sc02, z80, sm83 (Game Boy), huc6280, 65816, spc700, sh2, v30 or 68000 to 68040.
     #[arg(long, short = 'c')]
     cpu: String,
 
@@ -105,7 +105,7 @@ fn main() -> ExitCode {
     }
     let Some(cpu) = Cpu::parse(&cli.cpu) else {
         return fail(format!(
-            "unknown CPU \"{}\" (6502, 65sc02, z80, huc6280, 65816, spc700, sh2, v30, 68000, 68008, 68010, 68020, 68030 or 68040)",
+            "unknown CPU \"{}\" (6502, 65sc02, z80, huc6280, 65816, spc700, sh2, v30, sm83, 68000, 68008, 68010, 68020, 68030 or 68040)",
             cli.cpu
         ));
     };

@@ -2,7 +2,7 @@
 
 ```
 rcdis [options] <file>
-  -c, --cpu <6502|65sc02|z80|huc6280|65816|spc700|sh2|v30|68000|68008|68010|68020|68030|68040>   required
+  -c, --cpu <6502|65sc02|z80|huc6280|65816|spc700|sh2|v30|sm83|68000|68008|68010|68020|68030|68040>   required
       --org <addr>            address of the first byte (raw files; a .prg brings its own)
       --prg                   the first two bytes are the load address (implied by a .prg extension)
       --skip <n>, --length <n>   use part of the file
@@ -40,6 +40,10 @@ assembled again before it is trusted, and one that would not come back identical
 
 `rcdis --cpu sh2 --org 0x06000000 file.bin` is a linear sweep with 32-bit addresses. What a `mov.w label,rn` or `mov.l label,rn` before it loads is written as `.word` or `.long`; branch targets and constants get `L_XXXXXXXX`
 labels. Every instruction is assembled again before it is trusted; one that would not come back identical is a `.word`. `--entry`, `--follow`, `--data` and `--symbols` are not available.
+
+## SM83 (Game Boy)
+
+A 32 KiB cartridge is `rcdis --cpu sm83 --org 0 --entry 0x100 game.gb`. In a banked one, take a bank with `--skip` and `--length` (bank 1 and up at `--org 0x4000`).
 
 ## V30 and V35
 

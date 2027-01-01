@@ -15,6 +15,7 @@ use std::process::ExitCode;
     long_about = "Look inside, cut, merge, split, clean up and convert tape images.\n\n\
         ZX Spectrum .tap and .tzx are handled block by block, so a file written back is what was read. \
         Amstrad CPC .cdt (a .tzx of CPC records), Atari .cas and ZX81 .p/.p81 are listed, described and extracted. \
+        MSX .cas are too, and `add` writes them. \
         Commodore .t64 can be listed and extracted, a raw Commodore .tap can be described. \
         C16/Plus4 version-2 .tap can also be structurally validated and normalized to another .tap.\n\n\
         VIC-20 version-0/1 .tap can be inspected, structurally validated and normalized; from-prg creates a KERNAL recording.\n\n\
@@ -162,17 +163,18 @@ enum Command {
         tape: PathBuf,
         files: Vec<PathBuf>,
         /// Name in the header (single file only; default: the file name without extension, 10 characters, 16 on a CPC
-        /// `.cdt`).
+        /// `.cdt`, 6 on an MSX `.cas`).
         #[arg(long)]
         name: Option<String>,
         /// What the file is: `code` (default), `basic`, or `data` (a block with no header; Spectrum only). A file with an
-        /// AMSDOS header brings its own type and addresses to a `.cdt`.
+        /// AMSDOS header brings its own type and addresses to a `.cdt`. MSX `.cas`: `code`, `basic` (tokenised) or `ascii`
+        /// (a listing); a file with the disk's header (`$FE`, `$FF`) brings its own.
         #[arg(long = "type", short = 't', default_value = "code")]
         kind: String,
         /// Load address of code (`0x8000`, `$8000`, `32768`; default 32768).
         #[arg(long, value_parser = parse_u16)]
         load: Option<u16>,
-        /// CPC `.cdt`: the address `RUN` starts code at (default: the load address).
+        /// CPC `.cdt`, MSX `.cas`: the address code starts at (default: the load address).
         #[arg(long, value_parser = parse_u16)]
         entry: Option<u16>,
         /// BASIC: line to start at (default: none; Spectrum only).
@@ -201,6 +203,61 @@ enum Command {
 fn is_cdt(path: &std::path::Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("cdt"))
+}
+
+fn is_cas(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cas"))
+}
+
+/// A host file as the blocks of an MSX tape.
+fn msx_file(
+    path: &Path,
+    name: Option<&str>,
+    kind: &str,
+    load: Option<u16>,
+    entry: Option<u16>,
+) -> Result<Vec<u8>, String> {
+    use rctape::msx::{Content, NAME_LEN, from_disk_file, write};
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let content = match (kind, from_disk_file(&bytes)?) {
+        ("ascii", _) => Content::Ascii(&bytes),
+        (
+            "code",
+            Some(Content::Binary {
+                load: l,
+                entry: e,
+                data,
+            }),
+        ) => {
+            let at = load.unwrap_or(l);
+            Content::Binary {
+                load: at,
+                entry: entry.or(load).unwrap_or(e),
+                data,
+            }
+        }
+        ("code" | "basic", Some(basic @ Content::Basic(_))) => basic,
+        ("basic", _) => Content::Basic(&bytes),
+        ("code", _) => {
+            let load = load.ok_or("code without a BSAVE header needs --load")?;
+            Content::Binary {
+                load,
+                entry: entry.unwrap_or(load),
+                data: &bytes,
+            }
+        }
+        (other, _) => {
+            return Err(format!(
+                "--type must be code, basic or ascii for an MSX tape, not \"{other}\""
+            ));
+        }
+    };
+    let stem = || {
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        stem.to_ascii_uppercase().chars().take(NAME_LEN).collect()
+    };
+    write(&name.map_or_else(stem, str::to_string), &content)
 }
 
 /// A host file made ready for a CPC tape.
@@ -970,10 +1027,35 @@ fn run() -> Result<ExitCode, String> {
             if name.is_some() && files.len() != 1 {
                 return Err("--name works with a single file".to_string());
             }
+            if is_cas(&tape) || output.as_deref().is_some_and(is_cas) {
+                let target = output.as_ref().unwrap_or(&tape);
+                let mut image = Vec::new();
+                if tape.exists() {
+                    image = std::fs::read(&tape)
+                        .map_err(|e| format!("cannot read {}: {e}", tape.display()))?;
+                    msx_cas::blocks(&image).map_err(|e| {
+                        format!("{}: {e}; only an MSX .cas can be added to", tape.display())
+                    })?;
+                    image.resize(image.len().next_multiple_of(8), 0);
+                }
+                for f in &files {
+                    let part = msx_file(f, name.as_deref(), &kind, load, entry)
+                        .map_err(|e| format!("{}: {e}", f.display()))?;
+                    image.extend(part);
+                }
+                // a tape changed in place is replaced, as the other kinds are
+                write_file(target, &image, force || (tape.exists() && output.is_none()))?;
+                rc_common::err(&format!(
+                    "rctape: {} file(s) -> {}\n",
+                    files.len(),
+                    target.display()
+                ));
+                return Ok(ExitCode::SUCCESS);
+            }
             // a .cdt holds CPC records, whatever else is on it
             let cpc = is_cdt(&tape) || output.as_deref().is_some_and(is_cdt);
             if !cpc && entry.is_some() {
-                return Err("--entry is for a CPC .cdt".to_string());
+                return Err("--entry is for a CPC .cdt or an MSX .cas".to_string());
             }
             if cpc && line.is_some() {
                 return Err("--line is for the Spectrum: a CPC tape has no start line".to_string());

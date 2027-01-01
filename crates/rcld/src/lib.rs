@@ -127,6 +127,7 @@ fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
         (Machine::Nes | Machine::Atari2600 | Machine::Atari5200 | Machine::Atari7800, _) => {
             Ok(rcasm::Cpu::Mos6502)
         }
+        (Machine::GameBoy | Machine::GameBoyColor, _) => Ok(rcasm::Cpu::Sm83),
         (Machine::Lynx, _) => Ok(rcasm::Cpu::Sc02),
         (Machine::Snes, _) => Ok(rcasm::Cpu::W65816),
         (
@@ -146,6 +147,7 @@ fn cpu_of(layout: &Layout) -> Result<rcasm::Cpu, String> {
         }
         (Machine::Generic, Some("6502" | "6510" | "8502")) => Ok(rcasm::Cpu::Mos6502),
         (Machine::Generic, Some("z80")) => Ok(rcasm::Cpu::Z80),
+        (Machine::Generic, Some("sm83")) => Ok(rcasm::Cpu::Sm83),
         (Machine::Generic, Some("huc6280")) => Ok(rcasm::Cpu::Huc6280),
         (Machine::Generic, Some("65sc02")) => Ok(rcasm::Cpu::Sc02),
         (Machine::Generic, Some(other)) => Err(format!("cpu \"{other}\": 6502 or z80")),

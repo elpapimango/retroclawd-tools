@@ -53,6 +53,8 @@ pub fn default_extension(m: Machine) -> &'static str {
         Machine::Sms => "sms",
         Machine::ColecoVision => "col",
         Machine::Msx => "rom",
+        Machine::GameBoy => "gb",
+        Machine::GameBoyColor => "gbc",
         Machine::GameGear => "gg",
         Machine::Atari2600 => "a26",
         Machine::Atari5200 => "a52",
@@ -95,6 +97,8 @@ pub fn machines() -> Vec<MachineEntry> {
         (Machine::GameGear, Some("sega-game-gear")),
         (Machine::ColecoVision, Some("colecovision")),
         (Machine::Msx, Some("msx")),
+        (Machine::GameBoy, Some("nintendo-game-boy")),
+        (Machine::GameBoyColor, Some("nintendo-game-boy-color")),
     ]
 }
 
@@ -118,6 +122,8 @@ pub fn is_console(machine: Machine) -> bool {
             | Machine::Sms
             | Machine::GameGear
             | Machine::ColecoVision
+            | Machine::GameBoy
+            | Machine::GameBoyColor
     )
 }
 
