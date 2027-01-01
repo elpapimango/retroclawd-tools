@@ -12,12 +12,26 @@ rcasm [options] <source.asm>
       --syntax <native|oldstyle|std>   rcasm's own (default), or vasm's oldstyle / std modules
   -D NAME[=VALUE]             define a constant (VALUE defaults to 1)
   -I <dir>                    search for .include / .incbin
-      --check                 assemble, report errors, write nothing
+      --check                 assemble, report errors and warnings, write nothing
+      --deny-warnings         warnings fail the run: nothing is written, exit status 1
+      --no-warnings           do not print warnings
       --force                 overwrite output files that exist
 ```
 
 Errors read `file:line: message`; the exit status is 1 when there are any. An existing output file is never
 overwritten without `--force`.
+
+## Warnings
+
+A warning reads `file:line: warning: message` and goes to standard error. It changes neither the output nor the exit
+status, unless `--deny-warnings` is given; `--no-warnings` hides warnings but does not stop `--deny-warnings` from
+counting them. A line that a macro or `.repeat` runs many times is reported once.
+
+| CPU | Warning | What to do |
+|---|---|---|
+| 6502 | an operand takes the absolute form (3 bytes) only because its symbol is defined later in the source; the zero-page form (2 bytes) exists and the value fits it | define the symbol before its first use, or write the operand as a literal such as `$0020` if absolute is meant |
+
+The other CPUs accept the options and have no warnings yet.
 
 ## Output
 

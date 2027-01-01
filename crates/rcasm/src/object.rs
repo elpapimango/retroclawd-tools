@@ -498,6 +498,18 @@ impl Asm<'_> {
             self.emit(src, &enc.bytes);
             return;
         }
+        // An address the linker decides is wide anyway; a constant or a zero-page symbol defined later is not.
+        let forced = force_wide
+            && cpu == Cpu::Mos6502
+            && operands
+                .iter()
+                .all(|o| o.dep.as_ref().is_none_or(|d| d.zeropage))
+            && {
+                wide.set(false);
+                let (narrow, _) = attempt(addr, Probe::default());
+                wide.set(force_wide);
+                narrow.is_ok_and(|n| n.bytes.len() < enc.bytes.len())
+            };
         let cur = self.ob.cur;
         let mut pending: Vec<(u32, u8, obj::Kind, i64, u32, Expr)> = Vec::new();
         for (k, op) in operands.iter().enumerate() {
@@ -596,6 +608,9 @@ impl Asm<'_> {
                 file: self.file_name(src),
                 line: src.line,
             });
+        }
+        if forced {
+            self.warn_forced_absolute(src, word, operand);
         }
         self.emit(src, &enc.bytes);
         self.track_widths(word, operand);

@@ -74,6 +74,14 @@ struct Cli {
     #[arg(long)]
     check: bool,
 
+    /// Treat warnings as errors: nothing is written and the exit status is 1.
+    #[arg(long)]
+    deny_warnings: bool,
+
+    /// Do not print warnings (--deny-warnings still counts them).
+    #[arg(long)]
+    no_warnings: bool,
+
     /// Overwrite output files that already exist.
     #[arg(long)]
     force: bool,
@@ -158,6 +166,9 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    if !accept_warnings(&cli, &asm.warnings) {
+        return ExitCode::from(1);
+    }
     let total: usize = asm.segments.iter().map(|s| s.bytes.len()).sum();
     if cli.check {
         eprintln!(
@@ -225,13 +236,17 @@ fn main() -> ExitCode {
 
 /// `--format object`: a relocatable `.rco`.
 fn run_object(cli: &Cli, name: &str, source: &str, opts: &Options) -> ExitCode {
-    let object = match rcasm::assemble_object(name, source, opts, &DiskFiles) {
-        Ok(o) => o,
-        Err(errors) => {
-            report(&errors);
-            return ExitCode::from(1);
-        }
-    };
+    let (object, warnings) =
+        match rcasm::assemble_object_with_warnings(name, source, opts, &DiskFiles) {
+            Ok(o) => o,
+            Err(errors) => {
+                report(&errors);
+                return ExitCode::from(1);
+            }
+        };
+    if !accept_warnings(cli, &warnings) {
+        return ExitCode::from(1);
+    }
     let summary = format!(
         "{} section(s), {} symbol(s), {} relocation(s)",
         object.sections.len(),
@@ -353,6 +368,23 @@ fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
     }
     eprintln!("rcasm: {summary}");
     ExitCode::SUCCESS
+}
+
+/// Prints the warnings (unless --no-warnings); false when --deny-warnings turns them into a failure.
+fn accept_warnings(cli: &Cli, warnings: &[Diag]) -> bool {
+    if !cli.no_warnings {
+        for w in warnings {
+            eprintln!("{w}");
+        }
+    }
+    let denied = cli.deny_warnings && !warnings.is_empty();
+    if denied {
+        eprintln!(
+            "rcasm: {} warning(s), refused by --deny-warnings",
+            warnings.len()
+        );
+    }
+    !denied
 }
 
 fn report(errors: &[Diag]) {

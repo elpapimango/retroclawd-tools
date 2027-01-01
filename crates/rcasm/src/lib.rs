@@ -18,6 +18,7 @@ mod w65816;
 
 pub use asm::{
     Assembly, DiskFiles, Files, ListEntry, Options, Segment, Symbol, assemble, assemble_object,
+    assemble_object_with_warnings,
 };
 pub use cpu::Cpu;
 pub use vasm::Syntax;
