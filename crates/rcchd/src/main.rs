@@ -1,12 +1,17 @@
 use chd::{Codec, Image};
 use clap::{Args, Parser, Subcommand};
+use rc_common::json::Json;
+use rc_common::report::{
+    CANNOT_READ, CANNOT_WRITE, CHD_MISMATCH, Failure, OUTPUT_EXISTS, Report, Tool, Written,
+};
+use rc_common::{Diag, parse_args};
 use rcchd::createcd::{self, CreateCd};
 use rcchd::extractcd::{self, ExtractCd};
 use rcchd::hdgeom::{self, Chs};
 use rcchd::rawio::{self, Copy, CreateData, ExtractData, Media};
 use rcchd::report;
 use std::io::{IsTerminal, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -22,6 +27,9 @@ use std::process::ExitCode;
         (.gdi) images, subchannel data."
 )]
 struct Cli {
+    /// Print the outcome as one JSON document on standard output.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -294,19 +302,40 @@ fn percent(label: &'static str) -> impl FnMut(u64, u64) {
     }
 }
 
-fn done_line(output: &std::path::Path, s: &chd::Summary) {
+/// What a command that makes a CHD says.
+fn created(output: &Path, s: &chd::Summary, json: bool) -> Report {
     eprintln!();
-    println!(
-        "{}: {} hunks, {} bytes{}",
-        output.display(),
-        s.hunks,
-        report::grouped(s.file_bytes),
-        if s.sha1 == [0; 20] {
-            String::new()
-        } else {
-            format!(" (SHA1 {})", report::hex(&s.sha1))
-        }
-    );
+    if !json {
+        println!(
+            "{}: {} hunks, {} bytes{}",
+            output.display(),
+            s.hunks,
+            report::grouped(s.file_bytes),
+            if s.sha1 == [0; 20] {
+                String::new()
+            } else {
+                format!(" (SHA1 {})", report::hex(&s.sha1))
+            }
+        );
+    }
+    let mut written = Written::default();
+    written.note(output, s.file_bytes);
+    written
+        .with([
+            ("hunks", Json::num(s.hunks)),
+            ("sha1", report::hash(&s.sha1)),
+            ("data_sha1", report::hash(&s.raw_sha1)),
+        ])
+        .into()
+}
+
+/// The files a command wrote or changed, with the sizes they have now.
+fn wrote(files: &[PathBuf]) -> Written {
+    let mut written = Written::default();
+    for f in files {
+        written.note(f, std::fs::metadata(f).map_or(0, |m| m.len()));
+    }
+    written
 }
 
 fn create_data(
@@ -329,7 +358,7 @@ fn create_data(
     Ok(o)
 }
 
-fn extract_data(media: Media, e: Extract) -> Result<ExitCode, rcchd::Error> {
+fn extract_data(media: Media, e: Extract) -> Result<Report, rcchd::Error> {
     let o = ExtractData {
         media,
         input: e.input,
@@ -343,70 +372,91 @@ fn extract_data(media: Media, e: Extract) -> Result<ExitCode, rcchd::Error> {
     };
     rawio::extract(&o, percent("Extracting"))?;
     eprintln!();
-    Ok(ExitCode::SUCCESS)
+    Ok(wrote(&[o.output]).with([]).into())
 }
 
-fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
+fn run(cli: Cli) -> Result<Report, Failure> {
+    let json = cli.json;
     match cli.command {
         Command::Info { input, verbose } => {
             let image = match Image::open(&input, None) {
                 Ok(i) => i,
                 Err(chd::ChdError::Unsupported(m)) if m.contains("parent") => {
-                    return Err(rcchd::Error(
-                        "this file is a delta of a parent: name the parent (verify --inputparent) to read it".into(),
-                    ));
+                    return Err("this file is a delta of a parent: name the parent (verify --inputparent) to read it".into());
                 }
-                Err(e) => return Err(e.into()),
+                Err(e) => return Err(rcchd::Error::from(e).into()),
             };
-            print!(
-                "{}",
-                report::info(&image, &input.display().to_string(), verbose)
-            );
-            Ok(ExitCode::SUCCESS)
+            if !json {
+                print!(
+                    "{}",
+                    report::info(&image, &input.display().to_string(), verbose)
+                );
+            }
+            Ok(report::facts(&image, &input, verbose).into())
         }
         Command::Verify {
             input,
             inputparent,
             fix,
         } => {
-            let mut image = Image::open(&input, inputparent.as_deref())?;
+            let mut image = Image::open(&input, inputparent.as_deref()).map_err(rcchd::Error::from)?;
             let mut p = percent("Verifying");
-            let r = image.verify(|d, t| p(u64::from(d), u64::from(t)))?;
+            let r = image.verify(|d, t| p(u64::from(d), u64::from(t))).map_err(rcchd::Error::from)?;
             eprintln!();
+            let facts = |fixed: bool, raw: Json, overall: Json| {
+                let files = if fixed { vec![input.clone()] } else { Vec::new() };
+                wrote(&files).with([
+                    ("hashes_recorded", Json::Bool(r.hashes_recorded)),
+                    ("data_ok", Json::Bool(r.raw_ok)),
+                    ("overall_ok", Json::Bool(r.overall_ok)),
+                    ("data_sha1", raw),
+                    ("sha1", overall),
+                    ("fixed", Json::Bool(fixed)),
+                ])
+            };
             if !r.hashes_recorded {
-                println!(
-                    "No verification to be done; the file is not compressed and holds no hashes."
-                );
-                return Ok(ExitCode::SUCCESS);
+                if !json {
+                    println!(
+                        "No verification to be done; the file is not compressed and holds no hashes."
+                    );
+                }
+                return Ok(facts(false, Json::Null, Json::Null).into());
             }
-            println!(
-                "Raw SHA1 {}: {}",
-                if r.raw_ok {
-                    "verification successful"
-                } else {
-                    "MISMATCH"
-                },
-                report::hex(&r.raw_sha1)
-            );
-            println!(
-                "Overall SHA1 {}: {}",
-                if r.overall_ok {
-                    "verification successful"
-                } else {
-                    "MISMATCH"
-                },
-                report::hex(&r.overall_sha1)
-            );
-            if r.ok() {
-                return Ok(ExitCode::SUCCESS);
+            let mut diags = Vec::new();
+            for (name, ok, sha1) in [
+                ("Raw", r.raw_ok, &r.raw_sha1),
+                ("Overall", r.overall_ok, &r.overall_sha1),
+            ] {
+                let sha1 = report::hex(sha1);
+                if !json {
+                    println!(
+                        "{name} SHA1 {}: {sha1}",
+                        if ok {
+                            "verification successful"
+                        } else {
+                            "MISMATCH"
+                        }
+                    );
+                }
+                if !ok {
+                    let text = format!("{name} SHA1 mismatch: the data gives {sha1}");
+                    diags.push(Diag::new(input.to_string_lossy(), 0, text).with_code(CHD_MISMATCH));
+                }
             }
-            if fix {
+            let (raw, overall) = (report::hash(&r.raw_sha1), report::hash(&r.overall_sha1));
+            if fix && !r.ok() {
                 drop(image);
-                chd::write_hashes(&input, &r.raw_sha1, &r.overall_sha1)?;
-                println!("The hashes in the file were replaced with the computed ones.");
-                return Ok(ExitCode::SUCCESS);
+                chd::write_hashes(&input, &r.raw_sha1, &r.overall_sha1).map_err(rcchd::Error::from)?;
+                if !json {
+                    println!("The hashes in the file were replaced with the computed ones.");
+                }
+                return Ok(facts(true, raw, overall).into());
             }
-            Ok(ExitCode::from(1))
+            Ok(Report {
+                exit: u8::from(!r.ok()),
+                diags,
+                result: facts(false, raw, overall),
+            })
         }
         Command::Createcd { input, out } => {
             let mut o = CreateCd::new(input, out.output.clone());
@@ -420,14 +470,12 @@ fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
             o.force = out.force;
             o.threads = out.numprocessors;
             let s = createcd::create(&o, percent("Compressing"))?;
-            done_line(&out.output, &s);
-            Ok(ExitCode::SUCCESS)
+            Ok(created(&out.output, &s, json))
         }
         Command::Createdvd { input, slice, out } => {
             let o = create_data(Media::Dvd, Some(input), &slice, &out)?;
             let s = rawio::create(&o, percent("Compressing"))?;
-            done_line(&out.output, &s);
-            Ok(ExitCode::SUCCESS)
+            Ok(created(&out.output, &s, json))
         }
         Command::Createraw {
             input,
@@ -438,8 +486,7 @@ fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
             let mut o = create_data(Media::Raw, Some(input), &slice, &out)?;
             o.unit_bytes = unitsize;
             let s = rawio::create(&o, percent("Compressing"))?;
-            done_line(&out.output, &s);
-            Ok(ExitCode::SUCCESS)
+            Ok(created(&out.output, &s, json))
         }
         Command::Createhd {
             input,
@@ -456,8 +503,7 @@ fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
             o.chs = chs.as_deref().map(Chs::from_arg).transpose()?;
             o.template = template;
             let s = rawio::create(&o, percent("Compressing"))?;
-            done_line(&out.output, &s);
-            Ok(ExitCode::SUCCESS)
+            Ok(created(&out.output, &s, json))
         }
         Command::Extractcd {
             input,
@@ -475,13 +521,13 @@ fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
                 split: splitbin,
                 force,
             };
-            extractcd::extract(&o, percent("Extracting"))?;
+            let files = extractcd::extract(&o, percent("Extracting"))?;
             eprintln!();
-            Ok(ExitCode::SUCCESS)
+            Ok(wrote(&files).with([]).into())
         }
-        Command::Extractdvd(e) => extract_data(Media::Dvd, e),
-        Command::Extracthd(e) => extract_data(Media::Hd, e),
-        Command::Extractraw(e) => extract_data(Media::Raw, e),
+        Command::Extractdvd(e) => Ok(extract_data(Media::Dvd, e)?),
+        Command::Extracthd(e) => Ok(extract_data(Media::Hd, e)?),
+        Command::Extractraw(e) => Ok(extract_data(Media::Raw, e)?),
         Command::Copy {
             input,
             inputparent,
@@ -498,8 +544,7 @@ fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
                 threads: out.numprocessors,
             };
             let s = rawio::copy(&o, percent("Compressing"))?;
-            done_line(&out.output, &s);
-            Ok(ExitCode::SUCCESS)
+            Ok(created(&out.output, &s, json))
         }
         Command::Addmeta {
             input,
@@ -516,22 +561,25 @@ fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
                     d.push(0);
                     d
                 }
-                (None, Some(f)) => std::fs::read(&f)
-                    .map_err(|e| rcchd::Error(format!("{}: {e}", f.display())))?,
+                (None, Some(f)) => std::fs::read(&f).map_err(|e| {
+                    Failure::about(&f, CANNOT_READ, format!("{}: {e}", f.display()))
+                })?,
                 _ => {
-                    return Err(rcchd::Error(
-                        "give the value as --valuetext or --valuefile (one of them)".into(),
-                    ));
+                    return Err("give the value as --valuetext or --valuefile (one of them)".into());
                 }
             };
-            chd::set_metadata(&input, tag, index, &data, !nochecksum)?;
-            println!("Metadata added");
-            Ok(ExitCode::SUCCESS)
+            chd::set_metadata(&input, tag, index, &data, !nochecksum).map_err(rcchd::Error::from)?;
+            if !json {
+                println!("Metadata added");
+            }
+            Ok(wrote(&[input]).with([]).into())
         }
         Command::Delmeta { input, tag, index } => {
-            chd::delete_metadata(&input, rawio::parse_tag(&tag)?, index)?;
-            println!("Metadata deleted");
-            Ok(ExitCode::SUCCESS)
+            chd::delete_metadata(&input, rawio::parse_tag(&tag)?, index).map_err(rcchd::Error::from)?;
+            if !json {
+                println!("Metadata deleted");
+            }
+            Ok(wrote(&[input]).with([]).into())
         }
         Command::Dumpmeta {
             input,
@@ -551,35 +599,106 @@ fn run(cli: Cli) -> Result<ExitCode, rcchd::Error> {
                         o.create_new(true);
                     }
                     let mut f = o.open(&path).map_err(|e| {
-                        rcchd::Error(format!(
-                            "{}: {e} (use --force to replace it)",
-                            path.display()
-                        ))
+                        let text = format!("{}: {e} (use --force to replace it)", path.display());
+                        let code = if e.kind() == std::io::ErrorKind::AlreadyExists {
+                            OUTPUT_EXISTS
+                        } else {
+                            CANNOT_WRITE
+                        };
+                        Failure::about(&path, code, text)
                     })?;
-                    f.write_all(&data)?;
+                    f.write_all(&data).map_err(rcchd::Error::from)?;
+                    drop(f);
+                    return Ok(wrote(&[path]).with([("bytes", Json::num(data.len()))]).into());
                 }
-                None => std::io::stdout().write_all(&data)?,
+                None if json => {}
+                None => std::io::stdout()
+                    .write_all(&data)
+                    .map_err(rcchd::Error::from)?,
             }
-            Ok(ExitCode::SUCCESS)
+            Ok(Json::obj([
+                ("bytes", Json::num(data.len())),
+                ("hex", Json::str(report::hex(&data))),
+            ])
+            .into())
         }
         Command::Listtemplates => {
-            print!("{}", hdgeom::template_table());
-            Ok(ExitCode::SUCCESS)
+            if !json {
+                print!("{}", hdgeom::template_table());
+            }
+            let templates = hdgeom::TEMPLATES.iter().enumerate().map(|(i, t)| {
+                Json::obj([
+                    ("id", Json::num(i)),
+                    ("manufacturer", Json::str(t.manufacturer)),
+                    ("model", Json::str(t.model)),
+                    ("cylinders", Json::num(t.chs.cylinders)),
+                    ("heads", Json::num(t.chs.heads)),
+                    ("sectors", Json::num(t.chs.sectors)),
+                    ("sector_bytes", Json::num(t.sector_size)),
+                ])
+            });
+            Ok(Json::obj([("templates", Json::Arr(templates.collect()))]).into())
         }
-        Command::Createld { .. } | Command::Extractld { .. } => Err(rcchd::Error(
-            "laser disc images are not supported: they hold video (the avhu codec) that this tool has no input or output for"
-                .into(),
-        )),
+        Command::Createld { .. } | Command::Extractld { .. } => Err("laser disc images are not supported: they hold video (the avhu codec) that this tool has no input or output for".into()),
     }
 }
 
-fn main() -> ExitCode {
-    let cli = Cli::parse_from(normalize(std::env::args()));
-    match run(cli) {
-        Ok(code) => code,
-        Err(e) => {
-            eprintln!("rcchd: {e}");
-            ExitCode::from(1)
-        }
+impl Command {
+    /// The files the command reads, for naming the one that cannot be opened.
+    fn inputs(&self) -> Vec<PathBuf> {
+        let (input, parent) = match self {
+            Command::Info { input, .. }
+            | Command::Createraw { input, .. }
+            | Command::Createdvd { input, .. }
+            | Command::Createcd { input, .. }
+            | Command::Addmeta { input, .. }
+            | Command::Delmeta { input, .. }
+            | Command::Dumpmeta { input, .. } => (Some(input), &None),
+            Command::Createhd { input, .. } => (input.as_ref(), &None),
+            Command::Verify {
+                input, inputparent, ..
+            }
+            | Command::Extractcd {
+                input, inputparent, ..
+            }
+            | Command::Copy {
+                input, inputparent, ..
+            } => (Some(input), inputparent),
+            Command::Extractdvd(e) | Command::Extracthd(e) | Command::Extractraw(e) => {
+                (Some(&e.input), &e.inputparent)
+            }
+            Command::Listtemplates | Command::Createld { .. } | Command::Extractld { .. } => {
+                (None, &None)
+            }
+        };
+        input.into_iter().chain(parent).cloned().collect()
     }
+}
+
+/// The system's message does not say which file it is about: looks for an input that gives the same one.
+fn name_the_input(f: Failure, inputs: &[PathBuf]) -> Failure {
+    let text = f.to_string();
+    let unreadable = inputs
+        .iter()
+        .find(|p| std::fs::File::open(p).is_err_and(|e| text.contains(&e.to_string())));
+    match unreadable {
+        Some(p) => Failure::about(p, CANNOT_READ, text),
+        None => f,
+    }
+}
+
+const TOOL: Tool = Tool {
+    name: "rcchd",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 1,
+};
+
+fn main() -> ExitCode {
+    let cli = parse_args!(Cli, TOOL, normalize(std::env::args()));
+    let inputs = cli.command.inputs();
+    // the laser disc commands take anything, --json too
+    let json = cli.json
+        || matches!(&cli.command, Command::Createld { rest } | Command::Extractld { rest }
+            if rest.iter().any(|a| a == "--json"));
+    TOOL.finish(json, run(cli).map_err(|f| name_the_input(f, &inputs)))
 }

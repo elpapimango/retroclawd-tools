@@ -1,9 +1,9 @@
 # rcdisk
 
 ```
-rcdisk list      IMAGE [--json]
-rcdisk info      IMAGE [--json]
-rcdisk validate  IMAGE [--json]              exit status 1 when there are errors
+rcdisk list      IMAGE
+rcdisk info      IMAGE
+rcdisk validate  IMAGE                       exit status 1 when there are errors
 rcdisk extract   IMAGE [NAMES...] [-d DIR | -o FILE] [--keep-header] [--force]
 rcdisk extract   IMAGE --sector N [--count N] -o FILE [--force]             (ATR)
 rcdisk add       IMAGE FILES... [--name N] [--type T] [--replace] [-o OUT] [--force]
@@ -17,9 +17,15 @@ rcdisk convert   INPUT OUTPUT [--to FORMAT] [--force]
 rcdisk formats
 ```
 
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
+
 `add`, `rm` and `rename` change IMAGE in place (the file is replaced atomically); `-o` writes a copy instead. Nothing
 else overwrites an existing file without `--force`. Names may be patterns: `*` (any run of characters) and `?`
 (one character); on CBM disks `*` ends the comparison as the DOS does. Addresses take `0x4000`, `$4000` or `16384`.
+
+`extract` writes into the output folder whatever a stored name says: `/`, `\`, `:` and control characters become `_`
+(the `:` of a CP/M user area `-`), and so do the dots of a name that is only dots. `hd extract` refuses a name with a
+path in it.
 
 ## Formats
 
@@ -66,7 +72,7 @@ The parser/writer is the published `atari-media` dependency; no parser is duplic
 
 ## Commodore disks
 
-`list` prints the directory the way the DOS does (`blocks "NAME" TYPE`, flags `<locked,unclosed>`); `--json` has
+`list` prints the directory the way the DOS does (`blocks "NAME" TYPE`, flags `<locked,unclosed>`); the `files` of `--json` have
 name, name as hex (PETSCII names can print alike), type, blocks and flags. Names are shown in ASCII: unshifted
 letters stay upper case, shifted ones become lower case, anything else unprintable `?`; typed names are made upper case.
 

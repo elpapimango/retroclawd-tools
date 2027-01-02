@@ -1,5 +1,7 @@
 use clap::{Parser, Subcommand};
-use rc_common::write_file;
+use rc_common::json::Json;
+use rc_common::report::{Failure, Tool, Written, fail, rows, strings};
+use rc_common::{parse_args, read_file};
 use rcrom::{atari, md, pce};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -16,6 +18,9 @@ use std::process::ExitCode;
         The kind of a file is decided by its content, then by its extension. Nothing overwrites an existing file without --force."
 )]
 struct Cli {
+    /// Print the outcome as one JSON document on standard output.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -74,14 +79,12 @@ fn ext(p: &Path) -> String {
         .to_ascii_lowercase()
 }
 
-fn read(p: &Path) -> Result<Vec<u8>, String> {
-    std::fs::read(p).map_err(|e| format!("cannot read {}: {e}", p.display()))
-}
-
-fn run(cli: Cli) -> Result<(), String> {
+/// What the command says: as text, and as the JSON result.
+fn run(cli: Cli) -> Result<(String, Json), Failure> {
+    let mut written = Written::default();
     match cli.command {
         Command::Info { file } => {
-            let bytes = read(&file)?;
+            let bytes = read_file(&file)?;
             let kind = rcrom::detect(&bytes, &ext(&file))
                 .ok_or("not a ROM image I know (Mega Drive, PC Engine, Master System, NES, Super Nintendo, Game Boy, Atari)")?;
             let info = match kind {
@@ -101,8 +104,12 @@ fn run(cli: Cli) -> Result<(), String> {
             for n in &info.notes {
                 text.push_str(&format!("  note: {n}\n"));
             }
-            rc_common::out(&text);
-            Ok(())
+            let facts = Json::obj([
+                ("kind", Json::str(info.kind)),
+                ("fields", rows(info.fields)),
+                ("notes", strings(info.notes)),
+            ]);
+            Ok((text, facts))
         }
         Command::Fix {
             file,
@@ -110,36 +117,52 @@ fn run(cli: Cli) -> Result<(), String> {
             rom_end,
             force,
         } => {
-            let mut bytes = read(&file)?;
+            let mut bytes = read_file(&file)?;
             if rcrom::detect(&bytes, &ext(&file)) == Some("sms") {
                 if rom_end {
-                    return Err("--rom-end is for Mega Drive headers".to_string());
+                    return fail("--rom-end is for Mega Drive headers".to_string());
                 }
                 let (old, new) = rcrom::sms::fix(&mut bytes)?;
                 let target = output.as_ref().unwrap_or(&file);
-                write_file(target, &bytes, force || output.is_none())?;
-                rc_common::out(&format!(
+                written.write(target, &bytes, force || output.is_none())?;
+                let text = format!(
                     "checksum ${old:04X} -> ${new:04X}; wrote {}\n",
                     target.display()
+                );
+                return Ok((
+                    text,
+                    written.with([
+                        ("old_checksum", Json::num(old)),
+                        ("new_checksum", Json::num(new)),
+                        ("rom_end_set", Json::Bool(false)),
+                    ]),
                 ));
-                return Ok(());
             }
             if rcrom::detect(&bytes, &ext(&file)) == Some("gb") {
                 if rom_end {
-                    return Err("--rom-end is for Mega Drive headers".to_string());
+                    return fail("--rom-end is for Mega Drive headers".to_string());
                 }
                 let (old, new) = rcrom::gb::fix(&mut bytes)?;
                 let target = output.as_ref().unwrap_or(&file);
-                write_file(target, &bytes, force || output.is_none())?;
-                rc_common::out(&format!(
+                written.write(target, &bytes, force || output.is_none())?;
+                let text = format!(
                     "header checksum ${:02X} -> ${:02X}, ROM checksum ${:04X} -> ${:04X}; wrote {}\n",
                     old.0,
                     new.0,
                     old.1,
                     new.1,
                     target.display()
+                );
+                return Ok((
+                    text,
+                    written.with([
+                        ("old_checksum", Json::num(old.1)),
+                        ("new_checksum", Json::num(new.1)),
+                        ("old_header_checksum", Json::num(old.0)),
+                        ("new_header_checksum", Json::num(new.0)),
+                        ("rom_end_set", Json::Bool(false)),
+                    ]),
                 ));
-                return Ok(());
             }
             let smd = md::is_smd(&bytes);
             let mut rom = if smd {
@@ -150,8 +173,8 @@ fn run(cli: Cli) -> Result<(), String> {
             let fixed = md::fix(&mut rom, rom_end)?;
             let out = if smd { md::interleave(&rom) } else { rom };
             let target = output.as_ref().unwrap_or(&file);
-            write_file(target, &out, force || output.is_none())?;
-            rc_common::out(&format!(
+            written.write(target, &out, force || output.is_none())?;
+            let text = format!(
                 "checksum ${:04X} -> ${:04X}{}; wrote {}\n",
                 fixed.old_checksum,
                 fixed.new_checksum,
@@ -161,35 +184,38 @@ fn run(cli: Cli) -> Result<(), String> {
                     ""
                 },
                 target.display()
-            ));
-            Ok(())
+            );
+            Ok((
+                text,
+                written.with([
+                    ("old_checksum", Json::num(fixed.old_checksum)),
+                    ("new_checksum", Json::num(fixed.new_checksum)),
+                    ("rom_end_set", Json::Bool(fixed.rom_end_set)),
+                ]),
+            ))
         }
         Command::Convert {
             input,
             output,
             force,
         } => {
-            let bytes = read(&input)?;
+            let bytes = read_file(&input)?;
             let out = if ext(&output) == "smd" {
                 if md::is_smd(&bytes) {
-                    return Err("the input is already an .smd file".to_string());
+                    return fail("the input is already an .smd file".to_string());
                 }
                 md::interleave(&bytes)
             } else if md::is_smd(&bytes) {
                 md::deinterleave(&bytes)?
             } else {
-                return Err(
+                return fail(
                     "the input is not an .smd file (to make one, give an output ending in .smd)"
                         .to_string(),
                 );
             };
-            write_file(&output, &out, force)?;
-            rc_common::out(&format!(
-                "wrote {} ({} bytes)\n",
-                output.display(),
-                out.len()
-            ));
-            Ok(())
+            written.write(&output, &out, force)?;
+            let text = format!("wrote {} ({} bytes)\n", output.display(), out.len());
+            Ok((text, written.with([])))
         }
         Command::Wrap {
             input,
@@ -199,72 +225,79 @@ fn run(cli: Cli) -> Result<(), String> {
             pal,
             force,
         } => {
-            let rom = read(&input)?;
+            let rom = read_file(&input)?;
             if atari::header_len(&rom) > 0 {
-                return Err("the input already has a header".to_string());
+                return fail("the input already has a header".to_string());
             }
             let mut out = match header_from {
                 Some(path) => {
-                    let donor = read(&path)?;
+                    let donor = read_file(&path)?;
                     let len = atari::header_len(&donor);
                     if len == 0 {
-                        return Err(format!("{} has no .a78 or .lnx header", path.display()));
+                        return fail(format!("{} has no .a78 or .lnx header", path.display()));
                     }
                     donor[..len].to_vec()
                 }
                 None => match ext(&output).as_str() {
                     "a78" => atari::a78_header(&title, rom.len(), pal).to_vec(),
                     "lnx" => atari::lnx_header(&title, rom.len())?.to_vec(),
-                    _ => return Err("the output ends in .a78 or .lnx".to_string()),
+                    _ => return fail("the output ends in .a78 or .lnx".to_string()),
                 },
             };
             out.extend_from_slice(&rom);
-            write_file(&output, &out, force)?;
-            rc_common::out(&format!(
-                "wrote {} ({} bytes)\n",
-                output.display(),
-                out.len()
-            ));
-            Ok(())
+            written.write(&output, &out, force)?;
+            let text = format!("wrote {} ({} bytes)\n", output.display(), out.len());
+            Ok((text, written.with([])))
         }
         Command::Strip {
             input,
             output,
             force,
         } => {
-            let bytes = read(&input)?;
+            let bytes = read_file(&input)?;
             let header = atari::header_len(&bytes);
             if header > 0 {
-                write_file(&output, &bytes[header..], force)?;
-                rc_common::out(&format!(
+                written.write(&output, &bytes[header..], force)?;
+                let text = format!(
                     "wrote {} ({} bytes)\n",
                     output.display(),
                     bytes.len() - header
-                ));
-                return Ok(());
+                );
+                return Ok((text, written.with([("removed_bytes", Json::num(header))])));
             }
             if !pce::has_copier_header(&bytes) {
-                return Err(
+                return fail(
                     "no 512-byte copier header (the size is a multiple of 8 KiB)".to_string(),
                 );
             }
-            write_file(&output, pce::strip(&bytes), force)?;
-            rc_common::out(&format!(
+            written.write(&output, pce::strip(&bytes), force)?;
+            let text = format!(
                 "wrote {} ({} bytes)\n",
                 output.display(),
                 bytes.len() - pce::COPIER_HEADER
-            ));
-            Ok(())
+            );
+            Ok((
+                text,
+                written.with([("removed_bytes", Json::num(pce::COPIER_HEADER))]),
+            ))
         }
     }
 }
 
+const TOOL: Tool = Tool {
+    name: "rcrom",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 1,
+};
+
 fn main() -> ExitCode {
-    match run(Cli::parse()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("rcrom: {e}");
-            ExitCode::from(1)
+    let cli = parse_args!(Cli, TOOL, std::env::args_os());
+    let json = cli.json;
+    let outcome = run(cli).map(|(text, result)| {
+        if !json {
+            rc_common::out(&text);
         }
-    }
+        result.into()
+    });
+    TOOL.finish(json, outcome)
 }

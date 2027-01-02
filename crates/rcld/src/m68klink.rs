@@ -5,6 +5,7 @@
 use crate::layout::Layout;
 use crate::link::{LinkOptions, Linked, Rule};
 use crate::{Item, link_inputs};
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::{M68kAssembly, M68kSymbol};
 use std::path::Path;
 
@@ -20,7 +21,7 @@ pub(crate) fn link_flat(
     defines: &[(String, i64)],
     text_at: u32,
     bss_at: u32,
-) -> Result<Linked, String> {
+) -> Result<Linked, Failure> {
     let defaults = [
         Rule {
             name: "TEXT".to_string(),
@@ -54,7 +55,7 @@ pub(crate) fn link_relocatable(
     items: &[Item],
     defines: &[(String, i64)],
     who: &str,
-) -> Result<M68kAssembly, String> {
+) -> Result<M68kAssembly, Failure> {
     let defaults = [Rule {
         name: "TEXT".to_string(),
         start: Some(0),
@@ -80,7 +81,7 @@ pub(crate) fn link_relocatable(
             "DATA" => data_end = data_end.max(s.addr + s.size),
             "BSS" => bss += s.size,
             other => {
-                return Err(format!(
+                return fail(format!(
                     "section \"{other}\": the {who} loader takes the sections TEXT, DATA and BSS"
                 ));
             }
@@ -96,7 +97,7 @@ pub(crate) fn link_relocatable(
             .copy_from_slice(&w.bytes);
     }
     if text_end == 0 {
-        return Err("the program has no text".to_string());
+        return fail("the program has no text".to_string());
     }
     let data = image.split_off(text_end as usize);
     Ok(M68kAssembly {

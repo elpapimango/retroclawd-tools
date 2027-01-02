@@ -23,5 +23,6 @@ rcsnap = { path = "../rcsnap", version = "0.6.12" }
 clap.workspace = true
 
 [dev-dependencies]
+rc-testkit = { path = "../rc-testkit" }
 rcasm = { path = "../rcasm", version = "0.6.12" }
 zx-tape.workspace = true

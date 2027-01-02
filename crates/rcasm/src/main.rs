@@ -1,5 +1,7 @@
 use clap::{Parser, ValueEnum};
-use rc_common::{Diag, parse_number, write_file};
+use rc_common::json::Json;
+use rc_common::report::{self, Failure, Report, Tool, Written};
+use rc_common::{Diag, parse_args, parse_number, read_file};
 use rcasm::{Cpu, DiskFiles, Options, SymbolStyle};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -74,9 +76,21 @@ struct Cli {
     #[arg(long)]
     check: bool,
 
+    /// Treat warnings as errors: nothing is written and the exit status is 1.
+    #[arg(long)]
+    deny_warnings: bool,
+
+    /// Do not print warnings (--deny-warnings still counts them).
+    #[arg(long)]
+    no_warnings: bool,
+
     /// Overwrite output files that already exist.
     #[arg(long)]
     force: bool,
+
+    /// Print the outcome as one JSON document on standard output.
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -104,15 +118,24 @@ fn parse_byte(text: &str) -> Result<u8, String> {
     u8::try_from(v).map_err(|_| format!("\"{text}\" does not fit in a byte"))
 }
 
-fn fail(message: impl std::fmt::Display) -> ExitCode {
-    eprintln!("rcasm: {message}");
-    ExitCode::from(1)
+const TOOL: Tool = Tool {
+    name: "rcasm",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 1,
+};
+
+fn fail(message: impl std::fmt::Display) -> Result<Report, Failure> {
+    Err(message.to_string().into())
 }
 
 fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let cli = parse_args!(Cli, TOOL, std::env::args_os());
+    TOOL.finish(cli.json, run(&cli))
+}
+
+fn run(cli: &Cli) -> Result<Report, Failure> {
     if let Some(model) = cli.cpu.as_deref().and_then(rcasm::m68k::parse_model) {
-        return run_68000(&cli, model);
+        return run_68000(cli, model);
     }
     if matches!(cli.format, Format::Gemdos) {
         return fail("--format gemdos is for --cpu 68000");
@@ -135,10 +158,7 @@ fn main() -> ExitCode {
         };
         defines.push((name.to_string(), value));
     }
-    let source = match std::fs::read(&cli.source) {
-        Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-        Err(e) => return fail(format!("cannot read {}: {e}", cli.source.display())),
-    };
+    let source = String::from_utf8_lossy(&read_file(&cli.source)?).into_owned();
     let opts = Options {
         cpu,
         illegal: cli.illegal,
@@ -149,70 +169,72 @@ fn main() -> ExitCode {
     };
     let name = cli.source.to_string_lossy().into_owned();
     if matches!(cli.format, Format::Object) {
-        return run_object(&cli, &name, &source, &opts);
+        return run_object(cli, &name, &source, &opts);
     }
-    let asm = match rcasm::assemble(&name, &source, &opts, &DiskFiles) {
-        Ok(a) => a,
-        Err(errors) => {
-            report(&errors);
-            return ExitCode::from(1);
-        }
-    };
+    let asm = rcasm::assemble(&name, &source, &opts, &DiskFiles).map_err(refused)?;
+    let diags = accept_warnings(cli, &asm.warnings)?;
+    let segments = asm.segments.iter().map(|s| {
+        Json::obj([
+            ("start", Json::num(s.start)),
+            ("end", Json::num(s.end() - 1)),
+            ("bytes", Json::num(s.bytes.len())),
+            ("bank", Json::num(s.bank)),
+        ])
+    });
+    let facts = [
+        ("cpu", Json::str(asm.cpu.name())),
+        ("segments", Json::Arr(segments.collect())),
+    ];
+    let mut written = Written::default();
     let total: usize = asm.segments.iter().map(|s| s.bytes.len()).sum();
     if cli.check {
         eprintln!(
             "rcasm: ok, {total} bytes in {} segment(s)",
             asm.segments.len()
         );
-        return ExitCode::SUCCESS;
+        return done(written, facts, diags);
     }
     let Some(output) = cli.output.as_ref() else {
         return fail("no output file: give -o <file> (or --check)");
     };
-    let result = (|| -> Result<(), String> {
-        match cli.format {
-            Format::Bin => {
-                let (_, image) = rcasm::flat_image(&asm, cli.fill)?;
-                write_file(output, &image, cli.force)?;
+    match cli.format {
+        Format::Bin => {
+            let (_, image) = rcasm::flat_image(&asm, cli.fill)?;
+            written.write(output, &image, cli.force)?;
+        }
+        Format::Prg => {
+            let image = rcasm::prg_image(&asm, cli.fill)?;
+            written.write(output, &image, cli.force)?;
+        }
+        Format::Gemdos | Format::Object => unreachable!("handled above"),
+        Format::Segments => {
+            if asm.segments.is_empty() {
+                return fail("the program produced no bytes");
             }
-            Format::Prg => {
-                let image = rcasm::prg_image(&asm, cli.fill)?;
-                write_file(output, &image, cli.force)?;
-            }
-            Format::Gemdos | Format::Object => unreachable!("handled above"),
-            Format::Segments => {
-                if asm.segments.is_empty() {
-                    return Err("the program produced no bytes".to_string());
-                }
-                for seg in &asm.segments {
-                    let mut file = output.as_os_str().to_owned();
-                    file.push(format!(".{:04X}.bin", seg.start));
-                    write_file(&PathBuf::from(file), &seg.bytes, cli.force)?;
-                }
+            for seg in &asm.segments {
+                let mut file = output.as_os_str().to_owned();
+                file.push(format!(".{:04X}.bin", seg.start));
+                written.write(&PathBuf::from(file), &seg.bytes, cli.force)?;
             }
         }
-        if let Some(path) = &cli.symbols {
-            let style = match cli.symbols_style {
-                Style::Rc => SymbolStyle::Rc,
-                Style::Vice => SymbolStyle::Vice,
-            };
-            let text = rcasm::symbols_text(&asm, cli.all_symbols, style);
-            write_file(path, text.as_bytes(), cli.force)?;
-        }
-        if let Some(path) = &cli.listing {
-            write_file(path, rcasm::listing_text(&asm).as_bytes(), cli.force)?;
-        }
-        if let Some(path) = &cli.debug_info {
-            write_file(
-                path,
-                rcasm::debug_info(&asm).to_text().as_bytes(),
-                cli.force,
-            )?;
-        }
-        Ok(())
-    })();
-    if let Err(e) = result {
-        return fail(e);
+    }
+    if let Some(path) = &cli.symbols {
+        let style = match cli.symbols_style {
+            Style::Rc => SymbolStyle::Rc,
+            Style::Vice => SymbolStyle::Vice,
+        };
+        let text = rcasm::symbols_text(&asm, cli.all_symbols, style);
+        written.write(path, text.as_bytes(), cli.force)?;
+    }
+    if let Some(path) = &cli.listing {
+        written.write(path, rcasm::listing_text(&asm).as_bytes(), cli.force)?;
+    }
+    if let Some(path) = &cli.debug_info {
+        written.write(
+            path,
+            rcasm::debug_info(&asm).to_text().as_bytes(),
+            cli.force,
+        )?;
     }
     let ranges: Vec<String> = asm
         .segments
@@ -220,18 +242,16 @@ fn main() -> ExitCode {
         .map(|s| format!("${:04X}-${:04X}", s.start, s.end() - 1))
         .collect();
     eprintln!("rcasm: {total} bytes ({})", ranges.join(", "));
-    ExitCode::SUCCESS
+    done(written, facts, diags)
 }
 
 /// `--format object`: a relocatable `.rco`.
-fn run_object(cli: &Cli, name: &str, source: &str, opts: &Options) -> ExitCode {
-    let object = match rcasm::assemble_object(name, source, opts, &DiskFiles) {
-        Ok(o) => o,
-        Err(errors) => {
-            report(&errors);
-            return ExitCode::from(1);
-        }
-    };
+fn run_object(cli: &Cli, name: &str, source: &str, opts: &Options) -> Result<Report, Failure> {
+    let (object, warnings) =
+        rcasm::assemble_object_with_warnings(name, source, opts, &DiskFiles).map_err(refused)?;
+    let diags = accept_warnings(cli, &warnings)?;
+    let facts = object_facts(&object);
+    let mut written = Written::default();
     let summary = format!(
         "{} section(s), {} symbol(s), {} relocation(s)",
         object.sections.len(),
@@ -240,20 +260,18 @@ fn run_object(cli: &Cli, name: &str, source: &str, opts: &Options) -> ExitCode {
     );
     if cli.check {
         eprintln!("rcasm: ok, {summary}");
-        return ExitCode::SUCCESS;
+        return done(written, facts, diags);
     }
     let Some(output) = cli.output.as_ref() else {
         return fail("no output file: give -o <file> (or --check)");
     };
-    if let Err(e) = write_file(output, &object.encode(), cli.force) {
-        return fail(e);
-    }
+    written.write(output, &object.encode(), cli.force)?;
     eprintln!("rcasm: {summary}");
-    ExitCode::SUCCESS
+    done(written, facts, diags)
 }
 
 /// `--cpu 68000`: the 68000 back end. `bin` is a flat image at `.org`; `gemdos` is a relocatable `.PRG`.
-fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
+fn run_68000(cli: &Cli, model: m68k::Model) -> Result<Report, Failure> {
     use rcasm::m68k::{M68kOptions, assemble_m68k_for, listing_text, symbols_text};
     let mut defines = Vec::new();
     for d in &cli.define {
@@ -266,10 +284,7 @@ fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
         };
         defines.push((name.to_string(), value));
     }
-    let source = match std::fs::read(&cli.source) {
-        Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-        Err(e) => return fail(format!("cannot read {}: {e}", cli.source.display())),
-    };
+    let source = String::from_utf8_lossy(&read_file(&cli.source)?).into_owned();
     let relocatable = matches!(cli.format, Format::Gemdos);
     let object = matches!(cli.format, Format::Object);
     if matches!(cli.format, Format::Prg | Format::Segments) {
@@ -284,13 +299,23 @@ fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
         defines,
     };
     let name = cli.source.to_string_lossy().into_owned();
-    let asm = match assemble_m68k_for(model, &name, &source, &opts, &DiskFiles) {
-        Ok(a) => a,
-        Err(errors) => {
-            report(&errors);
-            return ExitCode::from(1);
-        }
+    let asm = assemble_m68k_for(model, &name, &source, &opts, &DiskFiles).map_err(refused)?;
+    let diags = Vec::new();
+    let facts = match &asm.object {
+        Some(o) => object_facts(o),
+        None => vec![
+            (
+                "cpu",
+                Json::str(format!("{model:?}").trim_start_matches('M')),
+            ),
+            ("origin", Json::num(asm.origin)),
+            ("text_bytes", Json::num(asm.text.len())),
+            ("data_bytes", Json::num(asm.data.len())),
+            ("bss_bytes", Json::num(asm.bss)),
+            ("relocations", Json::num(asm.relocs.len())),
+        ],
     };
+    let mut written = Written::default();
     let summary = format!(
         "text {} bytes, data {} bytes, bss {} bytes{}",
         asm.text.len(),
@@ -311,55 +336,90 @@ fn run_68000(cli: &Cli, model: m68k::Model) -> ExitCode {
     );
     if cli.check {
         eprintln!("rcasm: ok, {summary}");
-        return ExitCode::SUCCESS;
+        return done(written, facts, diags);
     }
     let Some(output) = cli.output.as_ref() else {
         return fail("no output file: give -o <file> (or --check)");
     };
-    let result = (|| -> Result<(), String> {
-        if let Some(o) = &asm.object {
-            write_file(output, &o.encode(), cli.force)?;
-        } else if relocatable {
-            let prg = rc_common::prg::Prg {
-                text: asm.text.clone(),
-                data: asm.data.clone(),
-                bss: asm.bss,
-                symbols: Vec::new(),
-                flags: 0,
-                fixups: asm.relocs.clone(),
-            };
-            write_file(output, &prg.to_bytes(), cli.force)?;
-        } else {
-            let image = asm.image();
-            if image.is_empty() {
-                return Err("the program produced no bytes".to_string());
-            }
-            write_file(output, &image, cli.force)?;
+    if let Some(o) = &asm.object {
+        written.write(output, &o.encode(), cli.force)?;
+    } else if relocatable {
+        let prg = rc_common::prg::Prg {
+            text: asm.text.clone(),
+            data: asm.data.clone(),
+            bss: asm.bss,
+            symbols: Vec::new(),
+            flags: 0,
+            fixups: asm.relocs.clone(),
+        };
+        written.write(output, &prg.to_bytes(), cli.force)?;
+    } else {
+        let image = asm.image();
+        if image.is_empty() {
+            return fail("the program produced no bytes");
         }
-        if let Some(path) = &cli.symbols {
-            write_file(
-                path,
-                symbols_text(&asm, cli.all_symbols).as_bytes(),
-                cli.force,
-            )?;
-        }
-        if let Some(path) = &cli.listing {
-            write_file(path, listing_text(&asm).as_bytes(), cli.force)?;
-        }
-        Ok(())
-    })();
-    if let Err(e) = result {
-        return fail(e);
+        written.write(output, &image, cli.force)?;
+    }
+    if let Some(path) = &cli.symbols {
+        written.write(
+            path,
+            symbols_text(&asm, cli.all_symbols).as_bytes(),
+            cli.force,
+        )?;
+    }
+    if let Some(path) = &cli.listing {
+        written.write(path, listing_text(&asm).as_bytes(), cli.force)?;
     }
     eprintln!("rcasm: {summary}");
-    ExitCode::SUCCESS
+    done(written, facts, diags)
 }
 
-fn report(errors: &[Diag]) {
-    for e in errors {
-        eprintln!("{e}");
+fn done(
+    written: Written,
+    facts: impl IntoIterator<Item = (&'static str, Json)>,
+    diags: Vec<Diag>,
+) -> Result<Report, Failure> {
+    Ok(Report {
+        exit: 0,
+        diags,
+        result: written.with(facts),
+    })
+}
+
+fn object_facts(object: &rc_common::obj::Object) -> Vec<(&'static str, Json)> {
+    vec![
+        ("cpu", Json::str(object.cpu.clone())),
+        ("sections", Json::num(object.sections.len())),
+        ("symbols", Json::num(object.symbols.len())),
+        ("relocations", Json::num(object.relocs.len())),
+    ]
+}
+
+/// Prints the warnings (unless --no-warnings) and returns them for the report; --deny-warnings makes them a failure.
+fn accept_warnings(cli: &Cli, warnings: &[Diag]) -> Result<Vec<Diag>, Failure> {
+    if !cli.no_warnings {
+        for w in warnings {
+            eprintln!("{w}");
+        }
     }
-    eprintln!("rcasm: {} error(s)", errors.len());
+    let mut diags = if cli.no_warnings {
+        Vec::new()
+    } else {
+        warnings.to_vec()
+    };
+    if cli.deny_warnings && !warnings.is_empty() {
+        let text = format!("{} warning(s), refused by --deny-warnings", warnings.len());
+        diags.push(
+            Diag::new(cli.source.to_string_lossy(), 0, text.clone()).with_code(report::ASM_DENIED),
+        );
+        return Err(Failure::new(text, diags));
+    }
+    Ok(diags)
+}
+
+/// The source has errors.
+fn refused(errors: Vec<Diag>) -> Failure {
+    Failure::from(errors).listed()
 }
 
 fn parse_syntax(s: &str) -> Result<rcasm::Syntax, String> {

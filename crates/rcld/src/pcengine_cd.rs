@@ -15,6 +15,7 @@
 
 use crate::Build;
 use crate::layout::{self, Layout};
+use rc_common::report::{Failure, fail};
 use rcasm::{Cpu, SymbolStyle};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -58,20 +59,20 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if ext != "iso" {
-        return Err(format!(
+        return fail(format!(
             "{}: a PC Engine CD data track is written as .iso (2048-byte records)",
             output.display()
         ));
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err("regions and reserves are not used by the PC Engine CD target".to_string());
+        return fail("regions and reserves are not used by the PC Engine CD target".to_string());
     }
     let card_path = layout.options.system_card.as_ref().ok_or_else(|| {
         "options.system_card: name a System Card ROM; the BIOS only boots a disc that carries its licence text, which is read from it".to_string()
@@ -88,7 +89,7 @@ pub fn build(
         match (&input.asm, &input.bin, &input.prg, &input.symbols) {
             (Some(asm), None, None, None) => {
                 if input.bank.is_some() || input.at.is_some() {
-                    return Err(format!(
+                    return fail(format!(
                         "input {}: the program is flat RAM: assembler sources choose their place with .org",
                         n + 1
                     ));
@@ -106,7 +107,7 @@ pub fn build(
                 pieces.push((bin.clone(), u32::from(start), bytes));
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the PC Engine CD target takes asm and bin inputs",
                     n + 1
                 ));
@@ -119,6 +120,7 @@ pub fn build(
 
     let mut symbols: Vec<(String, i64)> = Vec::new();
     let mut symbols_text = String::new();
+    let mut warnings = Vec::new();
     if !sources.is_empty() {
         let mut text = String::new();
         for s in &sources {
@@ -138,16 +140,11 @@ pub fn build(
             include_dirs: vec![base.to_path_buf()],
             ..rcasm::Options::default()
         };
-        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles).map_err(|errors| {
-            errors
-                .iter()
-                .map(|d| d.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        })?;
+        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles)?;
+        warnings.extend(asm.warnings.iter().cloned());
         for s in &asm.segments {
             if s.bank != 0 {
-                return Err(format!(
+                return fail(format!(
                     "code at ${:04X} is in .bank {}: the program is flat RAM, leave .bank out",
                     s.start, s.bank
                 ));
@@ -167,13 +164,13 @@ pub fn build(
     }
     pieces.retain(|p| !p.2.is_empty());
     if pieces.is_empty() {
-        return Err("no program: give [[input]] asm = [\"main.asm\"]".to_string());
+        return fail("no program: give [[input]] asm = [\"main.asm\"]".to_string());
     }
     pieces.sort_by_key(|p| p.1);
     for p in &pieces {
         let end = p.1 + p.2.len() as u32;
         if p.1 < RAM_START || end > RAM_END {
-            return Err(format!(
+            return fail(format!(
                 "{} (${:04X}-${:04X}) is outside RAM $4000-$DFFF, where the System Card loads a program (MPR2-MPR6, banks $80-$84)",
                 p.0,
                 p.1,
@@ -184,7 +181,7 @@ pub fn build(
     for pair in pieces.windows(2) {
         let end = pair[0].1 + pair[0].2.len() as u32;
         if pair[1].1 < end {
-            return Err(format!(
+            return fail(format!(
                 "{} (${:04X}-${:04X}) overlaps {} (from ${:04X})",
                 pair[0].0,
                 pair[0].1,
@@ -253,7 +250,7 @@ pub fn build(
 
     let records = program.len().div_ceil(RECORD);
     if records > 20 {
-        return Err(format!(
+        return fail(format!(
             "the program is {} bytes: RAM $4000-$DFFF holds 40960 (20 records)",
             program.len()
         ));
@@ -286,6 +283,7 @@ pub fn build(
         image.len()
     );
     Ok(Build {
+        warnings,
         bytes: image,
         notes,
         map,

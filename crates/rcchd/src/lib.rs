@@ -39,6 +39,22 @@ impl From<std::io::Error> for Error {
     }
 }
 
+/// The text ends so when an output file is in the way (here and in the `chd` crate).
+const IN_THE_WAY: [&str; 2] = [
+    ": exists (use --force to replace it)",
+    ": the file exists (overwrite is off)",
+];
+
+impl From<Error> for rc_common::report::Failure {
+    fn from(Error(text): Error) -> Self {
+        let path = IN_THE_WAY.iter().find_map(|end| text.strip_suffix(end));
+        match path.map(std::path::PathBuf::from) {
+            Some(path) => Self::about(&path, rc_common::report::OUTPUT_EXISTS, text),
+            None => text.into(),
+        }
+    }
+}
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub(crate) fn fail<T>(message: impl Into<String>) -> Result<T> {

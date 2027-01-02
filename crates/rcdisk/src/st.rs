@@ -396,7 +396,7 @@ impl Disk for StDisk {
                 data.truncate(e.size);
                 let name = self.name_of(e);
                 Ok(Extracted {
-                    file_name: name.clone(),
+                    file_name: rc_common::host_file_name(&name),
                     name,
                     data,
                 })

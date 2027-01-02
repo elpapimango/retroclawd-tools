@@ -92,6 +92,8 @@ pub struct Linked {
     pub symbols: Vec<(String, i64)>,
     pub map: String,
     pub notes: Vec<String>,
+    /// What the assembler said about the sources.
+    pub warnings: Vec<rc_common::Diag>,
     /// The labels in the debugger's symbol file format (`name = $ADDR`).
     pub symbols_text: String,
 }
@@ -657,6 +659,7 @@ pub fn link_with(
         }
     }
     Ok(Linked {
+        warnings: Vec::new(),
         pieces,
         wide: wide_pieces,
         sections,

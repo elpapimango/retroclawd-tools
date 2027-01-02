@@ -8,6 +8,8 @@ rcar add lib.rca x.rco                       add objects, replacing members of t
 rcar delete lib.rca a.rco                    remove members
 ```
 
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
+
 A library is a list of `.rco` objects and an index of the names they export (global labels and constants). `rcld` reads the
 index: it links a member only when something still needs a name that member defines. The members of a library may import from each
 other. Member names are file names; a file that is not an object is an error naming it. The format is in `docs/formats.md`.

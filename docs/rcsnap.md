@@ -1,12 +1,14 @@
 # rcsnap
 
 ```
-rcsnap info     FILE [--json]
+rcsnap info     FILE
 rcsnap convert  INPUT OUTPUT [--version N] [--name NAME] [--force]
 rcsnap dump     FILE [-o OUT] [--range START:LEN] [--bank N] [--force]
 rcsnap extract  FILE [-d DIR] [--force]
 rcsnap create   OUTPUT --load ADDR:FILE... [--pc A] [--sp A] [--border N] [--im N] [--ei] [--force]
 ```
+
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
 
 Nothing overwrites an existing file without `--force`. The kind of a file is decided by its content (`ZXST`,
 `MV - SNA`, `C64 CARTRIDGE`, `RIFF`/`AMS!`) and then by its extension. Addresses take `0x8000`, `$8000` or `32768`.

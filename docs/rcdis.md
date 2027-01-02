@@ -14,6 +14,8 @@ rcdis [options] <file>
   -o, --output <file>  --force
 ```
 
+`--json` prints the outcome as one JSON document: [ai-usage.md](ai-usage.md).
+
 The output is `rcasm` source -- assembling it reproduces the input bytes. rcdis checks each instruction, and
 writes `.byte` where the assembler could not reproduce an encoding (the six implied `*NOP`s of the 6502, a Z80
 `DD` prefix in front of an instruction that ignores it).

@@ -630,8 +630,8 @@ pub fn parse_size(text: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("\"{text}\" is not a size (a number with K, M or G)"))
 }
 
-/// A file name from the command line that is used as a path to write: no separators, no `..`, not absolute. The names
-/// stored on a disk are 8.3 names and cannot hold any of these, so this guards what the user types.
+/// A file name from the command line or a (crafted) disk that is used as a path to write: no separators, no `..`, not
+/// absolute.
 pub fn safe_file_name(name: &str) -> Result<&str, String> {
     let separator = |c: char| c == '/' || c == '\\' || c == ':';
     if name.is_empty() || name == "." || name == ".." || name.contains(separator) {

@@ -9,7 +9,7 @@
 use crate::cpu::{self, Cpu, Site};
 use crate::expr::{self, EvalError, Scope};
 use crate::text::{as_string_literal, split_top, strip_comment};
-use rc_common::Diag;
+use rc_common::{Diag, report};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -87,6 +87,8 @@ pub struct Assembly {
     /// Sorted by value, then name. Local `@labels` appear as `scope@name`.
     pub symbols: Vec<Symbol>,
     pub listing: Vec<ListEntry>,
+    /// What is legal but probably not meant, in source order. Never a reason for `assemble` to fail.
+    pub warnings: Vec<Diag>,
 }
 
 #[derive(Clone)]
@@ -177,6 +179,7 @@ struct Asm<'f> {
     conds: Vec<Cond>,
     listing: Vec<ListEntry>,
     errors: Vec<Diag>,
+    warnings: Vec<Diag>,
     stop: bool,
     /// `.exitmacro` ran: the current macro expansion ends here.
     exit_macro: bool,
@@ -221,8 +224,17 @@ pub fn assemble(
     opts: &Options,
     files: &dyn Files,
 ) -> Result<Assembly, Vec<Diag>> {
-    let asm = run_passes(name, source, opts, files, false)?;
-    asm.finish(name)
+    run_passes(name, source, opts, files, false)
+        .and_then(|asm| asm.finish(name))
+        .map_err(coded)
+}
+
+/// Gives the assembler's errors their code.
+pub(crate) fn coded(errors: Vec<Diag>) -> Vec<Diag> {
+    errors
+        .into_iter()
+        .map(|d| d.with_code(report::ASM_ERROR))
+        .collect()
 }
 
 /// Assembles `source` into a relocatable object (sections, imports, exports, relocations).
@@ -232,8 +244,19 @@ pub fn assemble_object(
     opts: &Options,
     files: &dyn Files,
 ) -> Result<rc_common::obj::Object, Vec<Diag>> {
-    let asm = run_passes(name, source, opts, files, true)?;
-    asm.finish_object(name)
+    assemble_object_with_warnings(name, source, opts, files).map(|(object, _)| object)
+}
+
+/// [`assemble_object`], and the warnings ([`Assembly::warnings`]; an object file has no place for them).
+pub fn assemble_object_with_warnings(
+    name: &str,
+    source: &str,
+    opts: &Options,
+    files: &dyn Files,
+) -> Result<(rc_common::obj::Object, Vec<Diag>), Vec<Diag>> {
+    let mut asm = run_passes(name, source, opts, files, true).map_err(coded)?;
+    let warnings = std::mem::take(&mut asm.warnings);
+    Ok((asm.finish_object(name).map_err(coded)?, warnings))
 }
 
 fn run_passes<'f>(
@@ -283,6 +306,7 @@ fn run_passes<'f>(
         conds: Vec::new(),
         listing: Vec::new(),
         errors: Vec::new(),
+        warnings: Vec::new(),
         stop: false,
         exit_macro: false,
         incdirs: Vec::new(),
@@ -521,6 +545,27 @@ impl<'f> Asm<'f> {
             self.errors
                 .push(Diag::new(&*src.file, src.line, message.into()));
         }
+    }
+
+    /// Records a warning: in the second pass only, and once for a line a macro or `.repeat` runs many times.
+    fn warn(&mut self, src: &LineSrc, code: &'static str, message: impl Into<String>) {
+        if self.pass != 2 {
+            return;
+        }
+        let diag = Diag::warning(&*src.file, src.line, message).with_code(code);
+        if !self.warnings.contains(&diag) {
+            self.warnings.push(diag);
+        }
+    }
+
+    fn warn_forced_absolute(&mut self, src: &LineSrc, word: &str, operand: &str) {
+        self.warn(
+            src,
+            report::ASM_FORCED_ABSOLUTE,
+            format!(
+                "\"{word} {operand}\" takes the absolute form because its symbol is defined later; define it before this line to use zero page"
+            ),
+        );
     }
 
     /// The size of the CPU's address space (65536 until a CPU is chosen).
@@ -1139,8 +1184,25 @@ impl<'f> Asm<'f> {
         let result = cpu::encode(cpu, word, operand, &site);
         match result {
             Ok(enc) => {
+                // `wide` only says "unknown in the first pass"; whether that cost a byte shows by encoding again.
+                let forced = self.pass == 2
+                    && force_wide
+                    && cpu == Cpu::Mos6502
+                    && cpu::encode(
+                        cpu,
+                        word,
+                        operand,
+                        &Site {
+                            force_wide: false,
+                            ..site
+                        },
+                    )
+                    .is_ok_and(|narrow| narrow.bytes.len() < enc.bytes.len());
                 if self.pass == 1 {
                     self.wide.insert(id, enc.unresolved);
+                }
+                if forced {
+                    self.warn_forced_absolute(src, word, operand);
                 }
                 self.emit(src, &enc.bytes);
                 self.track_widths(word, operand);
@@ -2294,6 +2356,7 @@ impl<'f> Asm<'f> {
             segments: merged,
             symbols,
             listing: self.listing,
+            warnings: self.warnings,
         })
     }
 }

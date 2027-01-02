@@ -16,6 +16,8 @@
 //! `rcb build` makes the image, a map (`build/<name>.map`) and a symbol file (`build/<name>.sym`); `rcb run` and
 //! `rcb debug` start the emulator (`rcd`, `rcdd`) on it.
 
+use rc_common::read_text;
+use rc_common::report::Failure;
 use rcld::layout::{self, Machine};
 use std::path::{Path, PathBuf};
 
@@ -173,11 +175,9 @@ pub fn glob(root: &Path, pattern: &str) -> Result<Vec<String>, String> {
 
 impl Project {
     /// Reads `rcb.toml` from `root`.
-    pub fn load(root: &Path) -> Result<Project, String> {
-        let path = root.join("rcb.toml");
-        let text = std::fs::read_to_string(&path)
-            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        Self::parse(root, &text)
+    pub fn load(root: &Path) -> Result<Project, Failure> {
+        let text = read_text(&root.join("rcb.toml"))?;
+        Ok(Self::parse(root, &text)?)
     }
 
     pub fn parse(root: &Path, text: &str) -> Result<Project, String> {
@@ -269,8 +269,8 @@ impl Project {
     }
 
     /// Builds the image; returns it with the notes, the map and the symbol text (not written).
-    pub fn build(&self) -> Result<rcld::Build, String> {
-        rcld::build(&self.layout, &self.root, &self.output, &[])
+    pub fn build(&self) -> Result<rcld::Build, Failure> {
+        rcld::build_with_places(&self.layout, &self.root, &self.output, &[])
     }
 
     /// The `.rcdbg` text for the project's assembler sources (see [`rcld::debug_info`]).

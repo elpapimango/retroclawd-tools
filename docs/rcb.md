@@ -12,6 +12,8 @@ rcb kits         the hardware kits;  rcb kit c64   prints one
 rcb -C DIR ...   work in another project folder
 ```
 
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
+
 A project is a folder with `rcb.toml`: an [rcld layout](rcld.md) (machine, entry, `[options]`, `[[file]]`, `[define]`, `[[segment]]` ...) followed by a `[project]` table (keep it last: keys after a table header belong to it).
 
 ```toml

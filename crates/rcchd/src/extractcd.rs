@@ -73,7 +73,8 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-pub fn extract(opts: &ExtractCd, mut progress: impl FnMut(u64, u64)) -> Result<()> {
+/// Returns the files it wrote: the tracks, then the sheet.
+pub fn extract(opts: &ExtractCd, mut progress: impl FnMut(u64, u64)) -> Result<Vec<PathBuf>> {
     let mut image = Image::open(&opts.input, opts.parent.as_deref())?;
     if image.header().unit_bytes as usize != FRAME_SIZE {
         return fail("this CHD is not a CD image (its units are not CD frames)");
@@ -188,7 +189,7 @@ pub fn extract(opts: &ExtractCd, mut progress: impl FnMut(u64, u64)) -> Result<(
     let mut out = open_out(&opts.output, opts.force)?;
     out.write_all(cue.as_bytes())?;
     out.flush()?;
-    Ok(())
+    Ok(outputs.into_iter().chain([opts.output.clone()]).collect())
 }
 
 /// A GD-ROM CHD: a `.gdi` file and one file a track (`<name>01.bin`, `<name>02.raw`, ...), each with just its data, not the padding.
@@ -197,7 +198,7 @@ fn extract_gdi(
     tracks: &[(TrackMeta, u32)],
     opts: &ExtractCd,
     progress: &mut dyn FnMut(u64, u64),
-) -> Result<()> {
+) -> Result<Vec<PathBuf>> {
     let stem = opts.output.with_extension("");
     let stem_name = file_name(&stem);
     let dir = opts.output.parent().unwrap_or(Path::new(""));
@@ -274,5 +275,5 @@ fn extract_gdi(
     let mut out = open_out(&opts.output, opts.force)?;
     out.write_all(gdi.as_bytes())?;
     out.flush()?;
-    Ok(())
+    Ok(names.into_iter().chain([opts.output.clone()]).collect())
 }

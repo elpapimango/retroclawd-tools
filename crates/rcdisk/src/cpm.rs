@@ -298,7 +298,7 @@ impl Disk for CpmDisk {
             };
             let name = Self::shown_name(&f);
             out.push(Extracted {
-                file_name: name.replace(':', "-"),
+                file_name: rc_common::host_file_name(&name.replace(':', "-")),
                 name,
                 data,
             });

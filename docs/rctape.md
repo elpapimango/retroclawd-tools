@@ -1,9 +1,9 @@
 # rctape
 
 ```
-rctape list      TAPE [--json]
-rctape info      TAPE [--json]
-rctape validate  TAPE [--json]                  exit status 1 when there are problems
+rctape list      TAPE
+rctape info      TAPE
+rctape validate  TAPE                           exit status 1 when there are problems
 rctape extract   TAPE [BLOCKS] [-d DIR | -o FILE] [--raw] [--force]
 rctape cat       TAPE BLOCK [--hex | --basic]
 rctape cut       TAPE BLOCKS -o OUT [--lossy] [--force]
@@ -18,6 +18,8 @@ rctape convert   INPUT OUTPUT [--lossy] [--force]
 rctape from-prg  INPUT.prg OUTPUT.tap [--region pal|ntsc] [--name NAME] [--force]
 ```
 
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
+
 `rm`, `cleanup` and `add` change TAPE in place (the file is replaced atomically); `-o` writes a copy instead. Nothing
 else overwrites an existing file without `--force`. Block numbers start at 1, as `list` prints them: `3`, `2-5`,
 `4-` (to the end), `-3` (from the start), `1,4-6`, `all`.
@@ -30,7 +32,7 @@ else overwrites an existing file without `--force`. Block numbers start at 1, as
 | ZX Spectrum `.tap` | read as standard-speed blocks (pause 1000 ms); written back when the tape holds nothing else |
 | Amstrad CPC `.cdt` | a `.tzx` whose data blocks are CPC header and data records: `list` shows them as the firmware wrote them (name, file type, load address, length, entry). CRCs are not checked. Written back byte for byte. `add` puts files on it (see below) |
 | Atari 8-bit `.cas` | `FUJI` / `baud` / `data` chunks: `list` shows the records (boot, data, EOF), `validate` checks each SIO checksum, `extract` writes the record payloads as `<name>.boot` |
-| ZX81 `.p`, `.81`, `.p81` | one program: `list` / `info` show the system variables and BASIC lines, `validate` checks that E_LINE matches the data, `extract` writes `<name>.p`. No pulse-level tape image |
+| ZX81 `.p`, `.81`, `.p81` | one program: `list` / `info` show the system variables and BASIC lines, `validate` checks that E_LINE matches the data, `extract` writes `<name>.p` (`/` and `:` in the name become `_`). No pulse-level tape image |
 | Commodore `.t64` | `list`, `info`, `extract` (each program becomes a `.prg` with its load address) |
 | Commodore `.tap` | `info` only: version, video standard, pulse count, playing time, pulse range. The recording is a stream of pulses, not blocks; decoding the bits needs the KERNAL's or a turbo loader's timing, and is not done |
 | MSX `.cas` | `list` shows names and data, `extract` writes `.bin` (with `$FE` and the addresses, as `BSAVE` on a disk), `.bas` (tokenised, with the disk's `$FF`) and `.txt`; `add` writes all three |
@@ -61,7 +63,7 @@ rctape validate pattern-pal.tap
 The shared `c64-tape::vic20` API owns parsing and exact-duration writing.
 It checks TAP v0/v1, platform 1, PAL/NTSC, reserved byte, declared size,
 complete escapes and positive durations, with a 32 MiB payload bound.
-`info --json` includes exact cycles/clock and rounded seconds.
+The result of `info --json` has the exact cycles/clock and rounded seconds.
 Validation is **structural only**: it does not decode recorded files or check
 their checksums. Normalization preserves pulse duration/order and region;
 it does not convert C64 timing, another VIC region, or TED half-waves.

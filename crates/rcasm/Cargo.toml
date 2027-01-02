@@ -26,3 +26,6 @@ sm83.workspace = true
 v30.workspace = true
 spc700.workspace = true
 clap.workspace = true
+
+[dev-dependencies]
+rc-testkit = { path = "../rc-testkit" }

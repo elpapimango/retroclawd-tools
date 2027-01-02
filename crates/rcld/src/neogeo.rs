@@ -16,6 +16,7 @@
 
 use crate::Build;
 use crate::layout::{self, Layout};
+use rc_common::report::{Failure, fail};
 use rcasm::m68k::{M68kOptions, assemble_m68k, symbols_text};
 use std::path::{Path, PathBuf};
 
@@ -93,20 +94,20 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if ext != "zip" {
-        return Err(format!(
+        return fail(format!(
             "{}: a Neo Geo cartridge set is written as .zip, not .{ext}",
             output.display()
         ));
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err("regions and reserves are not used for the Neo Geo: the sources place the program with .org".to_string());
+        return fail("regions and reserves are not used for the Neo Geo: the sources place the program with .org".to_string());
     }
     let o = &layout.options;
     let mut sources = Vec::new();
@@ -131,7 +132,7 @@ pub fn build(
                 pieces.push((bin.clone(), at, bytes));
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the Neo Geo target takes asm and bin inputs",
                     n + 1
                 ));
@@ -160,12 +161,7 @@ pub fn build(
             include_dirs: vec![base.to_path_buf()],
             defines,
         };
-        let asm = assemble_m68k("layout", &text, &opts, &rcasm::DiskFiles).map_err(|e| {
-            e.iter()
-                .map(|d| d.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        })?;
+        let asm = assemble_m68k("layout", &text, &opts, &rcasm::DiskFiles)?;
         let image = asm.image();
         if !image.is_empty() {
             pieces.push(("assembled program".to_string(), asm.origin, image));
@@ -188,7 +184,7 @@ pub fn build(
         symbols_txt.push_str(&l.symbols_text);
     }
     if pieces.is_empty() {
-        return Err("no program: give [[input]] asm = [\"main.s\"]".to_string());
+        return fail("no program: give [[input]] asm = [\"main.s\"]".to_string());
     }
     let used = pieces
         .iter()
@@ -196,7 +192,7 @@ pub fn build(
         .max()
         .unwrap_or(0);
     if used > 0x80_0000 {
-        return Err(format!(
+        return fail(format!(
             "the program reaches ${used:X}: the cartridge's program space is 8 MB"
         ));
     }
@@ -205,14 +201,14 @@ pub fn build(
     for (name, at, bytes) in &pieces {
         let at = *at as usize;
         if let Some(i) = (at..at + bytes.len()).find(|&i| covered[i]) {
-            return Err(format!("{name} overlaps earlier data at ${i:06X}"));
+            return fail(format!("{name} overlaps earlier data at ${i:06X}"));
         }
         prom[at..at + bytes.len()].copy_from_slice(bytes);
         covered[at..at + bytes.len()].fill(true);
     }
     let ngh = o.ngh.unwrap_or(999);
     if ngh > 9999 {
-        return Err(format!(
+        return fail(format!(
             "options.ngh {ngh}: the game number has at most four digits"
         ));
     }
@@ -249,7 +245,7 @@ pub fn build(
     }
     if let Some(c) = read("c", &o.c)? {
         if c.len() % 2 != 0 {
-            return Err("options.c: the interleaved sprite region has an even size".to_string());
+            return fail("options.c: the interleaved sprite region has an even size".to_string());
         }
         let even: Vec<u8> = c.iter().step_by(2).copied().collect();
         let odd: Vec<u8> = c.iter().skip(1).step_by(2).copied().collect();
@@ -275,6 +271,7 @@ pub fn build(
         .map(|(n, d)| format!("{n}  {} bytes\n", d.len()))
         .collect();
     Ok(Build {
+        warnings: Vec::new(),
         bytes: stored_zip(&files)?,
         notes,
         map,

@@ -1,6 +1,7 @@
 use clap::{Parser, Subcommand};
 use rc_common::json::Json;
-use rc_common::write_file;
+use rc_common::report::{self, Failure, Report, Tool, Written, fail, strings};
+use rc_common::{Diag, create_folder, parse_args, read_file};
 use rctape::c64;
 use rctape::spectrum::{self, Kind};
 use rctape::{Block, CleanupOptions, Image, Tape};
@@ -24,6 +25,9 @@ use std::process::ExitCode;
         Nothing else overwrites an existing file without --force."
 )]
 struct Cli {
+    /// Print the outcome as one JSON document on standard output.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -43,23 +47,11 @@ enum Command {
         force: bool,
     },
     /// Show the blocks.
-    List {
-        tape: PathBuf,
-        #[arg(long)]
-        json: bool,
-    },
+    List { tape: PathBuf },
     /// Show facts about the tape: format, number of blocks, playing time, checksum problems.
-    Info {
-        tape: PathBuf,
-        #[arg(long)]
-        json: bool,
-    },
+    Info { tape: PathBuf },
     /// Check Spectrum blocks/checksums, or VIC-20/C16 TAP structure (not decoded files). Exit status 1 on block problems.
-    Validate {
-        tape: PathBuf,
-        #[arg(long)]
-        json: bool,
-    },
+    Validate { tape: PathBuf },
     /// Write the data of blocks (or .t64 programs) out as files.
     Extract {
         tape: PathBuf,
@@ -213,15 +205,15 @@ fn is_cas(path: &Path) -> bool {
 /// A host file as the blocks of an MSX tape.
 fn msx_file(
     path: &Path,
+    bytes: &[u8],
     name: Option<&str>,
     kind: &str,
     load: Option<u16>,
     entry: Option<u16>,
 ) -> Result<Vec<u8>, String> {
     use rctape::msx::{Content, NAME_LEN, from_disk_file, write};
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let content = match (kind, from_disk_file(&bytes)?) {
-        ("ascii", _) => Content::Ascii(&bytes),
+    let content = match (kind, from_disk_file(bytes)?) {
+        ("ascii", _) => Content::Ascii(bytes),
         (
             "code",
             Some(Content::Binary {
@@ -238,13 +230,13 @@ fn msx_file(
             }
         }
         ("code" | "basic", Some(basic @ Content::Basic(_))) => basic,
-        ("basic", _) => Content::Basic(&bytes),
+        ("basic", _) => Content::Basic(bytes),
         ("code", _) => {
             let load = load.ok_or("code without a BSAVE header needs --load")?;
             Content::Binary {
                 load,
                 entry: entry.unwrap_or(load),
-                data: &bytes,
+                data: bytes,
             }
         }
         (other, _) => {
@@ -328,38 +320,40 @@ fn parse_u16(text: &str) -> Result<u16, String> {
     rc_common::parse_address(text)
 }
 
+const TOOL: Tool = Tool {
+    name: "rctape",
+    version: env!("CARGO_PKG_VERSION"),
+    failure: 2,
+};
+
 fn main() -> ExitCode {
-    match run() {
-        Ok(code) => code,
-        Err(message) => {
-            rc_common::err(&format!("rctape: {message}\n"));
-            ExitCode::from(2)
-        }
-    }
+    let cli = parse_args!(Cli, TOOL, std::env::args_os());
+    TOOL.finish(cli.json, run(cli))
 }
 
-fn read(path: &Path) -> Result<Image, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    rctape::open(&path.to_string_lossy(), &bytes).map_err(|e| format!("{}: {e}", path.display()))
+fn read(path: &Path) -> Result<Image, Failure> {
+    let bytes = read_file(path)?;
+    Ok(rctape::open(&path.to_string_lossy(), &bytes)
+        .map_err(|e| format!("{}: {e}", path.display()))?)
 }
 
 /// A tape that has blocks (.tap or .tzx); the Commodore kinds are refused with a hint.
-fn read_blocks(path: &Path, what: &str) -> Result<(Tape, bool), String> {
+fn read_blocks(path: &Path, what: &str) -> Result<(Tape, bool), Failure> {
     into_blocks(read(path)?, path, what)
 }
 
-fn into_blocks(image: Image, path: &Path, what: &str) -> Result<(Tape, bool), String> {
+fn into_blocks(image: Image, path: &Path, what: &str) -> Result<(Tape, bool), Failure> {
     match image {
         Image::Spectrum { tape, from_tap } => Ok((tape, from_tap)),
-        Image::C64Tap(..) | Image::Vic20Tap(..) | Image::C16Tap(_) => Err(format!(
+        Image::C64Tap(..) | Image::Vic20Tap(..) | Image::C16Tap(_) => fail(format!(
             "{}: a Commodore .tap is a raw pulse recording, there are no blocks to {what}",
             path.display()
         )),
-        Image::T64(_) => Err(format!(
+        Image::T64(_) => fail(format!(
             "{}: a .t64 is a directory of programs, there are no blocks to {what} (try `extract`)",
             path.display()
         )),
-        Image::Records(r) => Err(format!(
+        Image::Records(r) => fail(format!(
             "{}: a {} holds records, not Spectrum blocks, so there is nothing to {what} (try `list`, `info`, `validate` or `extract`)",
             path.display(),
             r.format
@@ -387,61 +381,104 @@ fn records_json(r: &rctape::records::Records) -> Json {
     )
 }
 
-fn describe_vic20(video: c64_tape::vic20::VideoStandard, tape: &c64_tape::Tape, json: bool) {
+fn describe_vic20(
+    video: c64_tape::vic20::VideoStandard,
+    tape: &c64_tape::Tape,
+    json: bool,
+) -> Json {
     let cycles: u64 = tape.pulses().iter().map(|&n| u64::from(n)).sum();
     let seconds = cycles as f64 / f64::from(video.clock_hz());
     let region = match video {
         c64_tape::vic20::VideoStandard::Pal => "PAL",
         c64_tape::vic20::VideoStandard::Ntsc => "NTSC",
     };
-    if json {
-        rc_common::out(
-            &Json::obj([
-                ("format", Json::str("VIC-20 .tap")),
-                ("region", Json::str(region)),
-                ("pulses", Json::Num(tape.pulse_count() as i64)),
-                ("cycles", Json::Num(cycles as i64)),
-                ("clock_hz", Json::Num(i64::from(video.clock_hz()))),
-                ("seconds", Json::Num(seconds.round() as i64)),
-            ])
-            .pretty(),
-        );
-    } else {
+    if !json {
         rc_common::out(&format!(
             "VIC-20 .tap {region}: {} pulses, {seconds:.3} s\n",
             tape.pulse_count()
         ));
     }
+    Json::obj([
+        ("format", Json::str("VIC-20 .tap")),
+        ("region", Json::str(region)),
+        ("pulses", Json::num(tape.pulse_count())),
+        ("cycles", Json::num(cycles)),
+        ("clock_hz", Json::num(video.clock_hz())),
+        ("seconds", Json::Num(seconds.round() as i64)),
+    ])
 }
 
-fn describe_c16(tape: &c64_tape::ted::TedTape, json: bool) {
+fn describe_c16(tape: &c64_tape::ted::TedTape, json: bool) -> Json {
     let halfwaves = tape.halfwaves();
     let cycles: u64 = halfwaves.iter().map(|&n| u64::from(n)).sum();
     let clock = tape.video().clock_hz();
     let seconds = cycles as f64 / f64::from(clock);
     let shortest = halfwaves.iter().copied().min().unwrap_or(0);
     let longest = halfwaves.iter().copied().max().unwrap_or(0);
-    if json {
-        rc_common::out(
-            &Json::obj([
-                ("format", Json::str("C16/Plus4 .tap version 2")),
-                ("video", Json::str(tape.video().name())),
-                ("platform", Json::Num(2)),
-                ("clock_hz", Json::Num(i64::from(clock))),
-                ("halfwaves", Json::Num(halfwaves.len() as i64)),
-                ("cycles", Json::Num(cycles as i64)),
-                ("seconds", Json::Num(seconds.round() as i64)),
-                ("shortest_cycles", Json::Num(i64::from(shortest))),
-                ("longest_cycles", Json::Num(i64::from(longest))),
-            ])
-            .pretty(),
-        );
-    } else {
+    if !json {
         rc_common::out(&format!(
             "format:    C16/Plus4 .tap version 2\nvideo:     {}\nclock:     {clock} Hz (TED timer)\nhalfwaves: {}\nplays for: {seconds:.1} s\nhalfwave range: {shortest} to {longest} cycles\n",
             tape.video().name(),
             halfwaves.len()
         ));
+    }
+    Json::obj([
+        ("format", Json::str("C16/Plus4 .tap version 2")),
+        ("video", Json::str(tape.video().name())),
+        ("platform", Json::Num(2)),
+        ("clock_hz", Json::num(clock)),
+        ("halfwaves", Json::num(halfwaves.len())),
+        ("cycles", Json::num(cycles)),
+        ("seconds", Json::Num(seconds.round() as i64)),
+        ("shortest_cycles", Json::num(shortest)),
+        ("longest_cycles", Json::num(longest)),
+    ])
+}
+
+fn c64_tap_json(i: &c64::TapInfo) -> Json {
+    Json::obj([
+        (
+            "format",
+            Json::str(format!("Commodore .tap version {}", i.version)),
+        ),
+        ("video", Json::str(i.video)),
+        ("platform", Json::num(i.platform)),
+        ("pulses", Json::num(i.pulses)),
+        ("seconds", Json::Num(i.seconds.round() as i64)),
+        ("shortest_cycles", Json::num(i.shortest)),
+        ("longest_cycles", Json::num(i.longest)),
+    ])
+}
+
+/// The result of a structure check of a raw recording.
+fn structure_only(json: bool, name: &str, checks: &str) -> Json {
+    if !json {
+        rc_common::out(&format!("{name} TAP validated: {checks}\n"));
+    }
+    Json::obj([("ok", Json::Bool(true)), ("checks", Json::str(checks))])
+}
+
+/// Prints what a check found and makes it the report; problems give exit status 1.
+fn checked(json: bool, tape: &Path, problems: Vec<String>) -> Report {
+    if !json {
+        if problems.is_empty() {
+            rc_common::out("ok\n");
+        }
+        for p in &problems {
+            rc_common::out(&format!("{p}\n"));
+        }
+    }
+    let file = tape.to_string_lossy();
+    Report {
+        exit: u8::from(!problems.is_empty()),
+        diags: problems
+            .iter()
+            .map(|p| Diag::new(&*file, 0, p).with_code(report::TAPE_PROBLEM))
+            .collect(),
+        result: Json::obj([
+            ("ok", Json::Bool(problems.is_empty())),
+            ("problems", strings(problems)),
+        ]),
     }
 }
 
@@ -450,21 +487,29 @@ fn is_tap(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("tap"))
 }
 
-/// Writes a tape as `.tap` or `.tzx` by the path's extension.
-fn write_tape(path: &Path, tape: &Tape, lossy: bool, force: bool) -> Result<(), String> {
+/// Writes a tape as `.tap` or `.tzx` by the path's extension; returns what was lost.
+fn write_tape(
+    written: &mut Written,
+    path: &Path,
+    tape: &Tape,
+    lossy: bool,
+    force: bool,
+) -> Result<Vec<String>, Failure> {
     if is_tap(path) {
         let (bytes, notes) = rctape::to_tap(tape, lossy)?;
-        for n in notes {
+        for n in &notes {
             rc_common::err(&format!("rctape: note: {n}\n"));
         }
-        write_file(path, &bytes, force)
+        written.write(path, &bytes, force)?;
+        Ok(notes)
     } else if path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("tzx") || e.eq_ignore_ascii_case("cdt"))
     {
-        write_file(path, &tape.to_bytes(), force)
+        written.write(path, &tape.to_bytes(), force)?;
+        Ok(Vec::new())
     } else {
-        Err(format!(
+        fail(format!(
             "{}: the output must end in .tap, .tzx or .cdt",
             path.display()
         ))
@@ -472,40 +517,31 @@ fn write_tape(path: &Path, tape: &Tape, lossy: bool, force: bool) -> Result<(), 
 }
 
 /// Saves a changed tape: in place (replacing the input) unless `-o` names another file.
-fn save(tape: &Tape, input: &Path, output: &Option<PathBuf>, force: bool) -> Result<(), String> {
+fn save(
+    written: &mut Written,
+    tape: &Tape,
+    input: &Path,
+    output: &Option<PathBuf>,
+    force: bool,
+) -> Result<Vec<String>, Failure> {
     match output {
-        Some(out) => write_tape(out, tape, false, force),
-        None if is_tap(input) => write_tape(input, tape, false, true),
-        None => write_file(input, &tape.to_bytes(), true),
+        Some(out) => write_tape(written, out, tape, false, force),
+        None if is_tap(input) => write_tape(written, input, tape, false, true),
+        None => {
+            written.write(input, &tape.to_bytes(), true)?;
+            Ok(Vec::new())
+        }
     }
 }
 
-fn run() -> Result<ExitCode, String> {
-    let cli = Cli::parse();
-    match cli.command {
-        Command::List { tape, json } => match read(&tape)? {
+fn run(cli: Cli) -> Result<Report, Failure> {
+    let json = cli.json;
+    let mut written = Written::default();
+    let result = match cli.command {
+        Command::List { tape } => match read(&tape)? {
             Image::Spectrum { tape, .. } => {
                 let rows = rctape::rows(&tape);
-                if json {
-                    let items = rows
-                        .iter()
-                        .map(|r| {
-                            Json::obj([
-                                ("block", Json::Num(r.index as i64)),
-                                ("id", Json::Num(r.id as i64)),
-                                ("kind", Json::str(r.kind)),
-                                ("size", r.size.map_or(Json::Null, |s| Json::Num(s as i64))),
-                                (
-                                    "pause_ms",
-                                    r.pause_ms.map_or(Json::Null, |p| Json::Num(p as i64)),
-                                ),
-                                ("description", Json::str(r.description.clone())),
-                                ("checksum_ok", r.checksum_ok.map_or(Json::Null, Json::Bool)),
-                            ])
-                        })
-                        .collect();
-                    rc_common::out(&Json::Arr(items).pretty());
-                } else {
+                if !json {
                     let mut text = String::new();
                     for r in &rows {
                         let flag = if r.checksum_ok == Some(false) {
@@ -521,11 +557,21 @@ fn run() -> Result<ExitCode, String> {
                     }
                     rc_common::out(&text);
                 }
+                let items = rows.iter().map(|r| {
+                    Json::obj([
+                        ("block", Json::num(r.index)),
+                        ("id", Json::num(r.id)),
+                        ("kind", Json::str(r.kind)),
+                        ("size", r.size.map_or(Json::Null, Json::num)),
+                        ("pause_ms", r.pause_ms.map_or(Json::Null, Json::num)),
+                        ("description", Json::str(r.description.clone())),
+                        ("checksum_ok", r.checksum_ok.map_or(Json::Null, Json::Bool)),
+                    ])
+                });
+                Json::obj([("blocks", Json::Arr(items.collect()))])
             }
             Image::Records(r) => {
-                if json {
-                    rc_common::out(&records_json(&r).pretty());
-                } else {
+                if !json {
                     let mut text = String::new();
                     for row in &r.rows {
                         let flag = if row.checksum_ok == Some(false) {
@@ -540,25 +586,11 @@ fn run() -> Result<ExitCode, String> {
                     }
                     rc_common::out(&text);
                 }
+                Json::obj([("records", records_json(&r))])
             }
             Image::T64(t) => {
                 let rows = c64::t64_rows(&t);
-                if json {
-                    let items = rows
-                        .iter()
-                        .map(|r| {
-                            Json::obj([
-                                ("entry", Json::Num(r.index as i64)),
-                                ("name", Json::str(r.name.clone())),
-                                ("type", Json::str(r.kind)),
-                                ("start", Json::Num(r.start as i64)),
-                                ("end", Json::Num(r.end as i64)),
-                                ("size", Json::Num(r.size as i64)),
-                            ])
-                        })
-                        .collect();
-                    rc_common::out(&Json::Arr(items).pretty());
-                } else {
+                if !json {
                     let mut text = String::new();
                     for r in &rows {
                         text.push_str(&format!(
@@ -568,26 +600,40 @@ fn run() -> Result<ExitCode, String> {
                     }
                     rc_common::out(&text);
                 }
+                let items = rows.iter().map(|r| {
+                    Json::obj([
+                        ("entry", Json::num(r.index)),
+                        ("name", Json::str(r.name.clone())),
+                        ("type", Json::str(r.kind)),
+                        ("start", Json::num(r.start)),
+                        ("end", Json::num(r.end)),
+                        ("size", Json::num(r.size)),
+                    ])
+                });
+                Json::obj([("entries", Json::Arr(items.collect()))])
             }
             Image::C64Tap(tap, bytes) => {
                 let i = c64::tap_info(&tap, &bytes);
                 rc_common::err(
                     "rctape: a Commodore .tap is a raw pulse recording; there are no blocks to list (see `info`)\n",
                 );
-                rc_common::out(&format!("{} pulses, {:.1} s\n", i.pulses, i.seconds));
+                if !json {
+                    rc_common::out(&format!("{} pulses, {:.1} s\n", i.pulses, i.seconds));
+                }
+                c64_tap_json(&i)
             }
             Image::Vic20Tap(video, tape) => {
                 rc_common::err("rctape: a VIC-20 .tap holds raw pulses, not decoded file blocks\n");
-                describe_vic20(video, &tape, json);
+                describe_vic20(video, &tape, json)
             }
             Image::C16Tap(tape) => {
                 rc_common::err(
                     "rctape: a C16 .tap is a raw pulse recording; decoded file listing is not supported\n",
                 );
-                describe_c16(&tape, json);
+                describe_c16(&tape, json)
             }
         },
-        Command::Info { tape, json } => {
+        Command::Info { tape } => {
             let size = std::fs::metadata(&tape).map(|m| m.len()).unwrap_or(0);
             match read(&tape)? {
                 Image::Spectrum { tape: t, from_tap } => {
@@ -600,20 +646,7 @@ fn run() -> Result<ExitCode, String> {
                     } else {
                         format!("TZX {}.{:02}", t.major, t.minor)
                     };
-                    if json {
-                        rc_common::out(
-                            &Json::obj([
-                                ("format", Json::str(format)),
-                                ("file_bytes", Json::Num(size as i64)),
-                                ("blocks", Json::Num(t.blocks.len() as i64)),
-                                ("data_bytes", Json::Num(data as i64)),
-                                ("seconds", Json::Num(secs.round() as i64)),
-                                ("seconds_exact", Json::Bool(exact)),
-                                ("bad_checksums", Json::Num(bad as i64)),
-                            ])
-                            .pretty(),
-                        );
-                    } else {
+                    if !json {
                         rc_common::out(&format!(
                             "format:    {format}\nblocks:    {}\ndata:      {data} bytes\nplays for: {}{:.0} s\nchecksums: {}\n",
                             t.blocks.len(),
@@ -626,6 +659,15 @@ fn run() -> Result<ExitCode, String> {
                             }
                         ));
                     }
+                    Json::obj([
+                        ("format", Json::str(format)),
+                        ("file_bytes", Json::num(size)),
+                        ("blocks", Json::num(t.blocks.len())),
+                        ("data_bytes", Json::num(data)),
+                        ("seconds", Json::Num(secs.round() as i64)),
+                        ("seconds_exact", Json::Bool(exact)),
+                        ("bad_checksums", Json::num(bad)),
+                    ])
                 }
                 Image::Records(r) => {
                     let data: usize = r.rows.iter().map(|row| row.size).sum();
@@ -634,19 +676,7 @@ fn run() -> Result<ExitCode, String> {
                         .iter()
                         .filter(|row| row.checksum_ok == Some(false))
                         .count();
-                    if json {
-                        rc_common::out(
-                            &Json::obj([
-                                ("format", Json::str(r.format.clone())),
-                                ("file_bytes", Json::Num(size as i64)),
-                                ("records", Json::Num(r.rows.len() as i64)),
-                                ("data_bytes", Json::Num(data as i64)),
-                                ("bad_checksums", Json::Num(bad as i64)),
-                                ("problems", Json::Num(r.problems.len() as i64)),
-                            ])
-                            .pretty(),
-                        );
-                    } else {
+                    if !json {
                         rc_common::out(&format!(
                             "format:    {}\nrecords:   {}\ndata:      {data} bytes\nproblems:  {}\n",
                             r.format,
@@ -654,91 +684,56 @@ fn run() -> Result<ExitCode, String> {
                             r.problems.len()
                         ));
                     }
+                    Json::obj([
+                        ("format", Json::str(r.format.clone())),
+                        ("file_bytes", Json::num(size)),
+                        ("records", Json::num(r.rows.len())),
+                        ("data_bytes", Json::num(data)),
+                        ("bad_checksums", Json::num(bad)),
+                        ("problems", Json::num(r.problems.len())),
+                    ])
                 }
                 Image::T64(t) => {
                     let rows = c64::t64_rows(&t);
                     let bytes: usize = rows.iter().map(|r| r.size).sum();
-                    rc_common::out(&format!(
-                        "format:    Commodore .t64\nentries:   {}\ndata:      {bytes} bytes\n",
-                        rows.len()
-                    ));
+                    if !json {
+                        rc_common::out(&format!(
+                            "format:    Commodore .t64\nentries:   {}\ndata:      {bytes} bytes\n",
+                            rows.len()
+                        ));
+                    }
+                    Json::obj([
+                        ("format", Json::str("Commodore .t64")),
+                        ("file_bytes", Json::num(size)),
+                        ("entries", Json::num(rows.len())),
+                        ("data_bytes", Json::num(bytes)),
+                    ])
                 }
                 Image::C64Tap(tap, bytes) => {
                     let i = c64::tap_info(&tap, &bytes);
-                    if json {
-                        rc_common::out(
-                            &Json::obj([
-                                (
-                                    "format",
-                                    Json::str(format!("Commodore .tap version {}", i.version)),
-                                ),
-                                ("video", Json::str(i.video)),
-                                ("platform", Json::Num(i.platform as i64)),
-                                ("pulses", Json::Num(i.pulses as i64)),
-                                ("seconds", Json::Num(i.seconds.round() as i64)),
-                                ("shortest_cycles", Json::Num(i.shortest as i64)),
-                                ("longest_cycles", Json::Num(i.longest as i64)),
-                            ])
-                            .pretty(),
-                        );
-                    } else {
+                    if !json {
                         rc_common::out(&format!(
                             "format:    Commodore .tap version {}\nvideo:     {}\npulses:    {}\nplays for: {:.1} s\npulse range: {} to {} cycles\n",
                             i.version, i.video, i.pulses, i.seconds, i.shortest, i.longest
                         ));
                     }
+                    c64_tap_json(&i)
                 }
                 Image::C16Tap(tape) => describe_c16(&tape, json),
                 Image::Vic20Tap(video, tape) => describe_vic20(video, &tape, json),
             }
         }
-        Command::Validate { tape, json } => {
+        Command::Validate { tape } => {
             let (t, _) = match read(&tape)? {
                 Image::Vic20Tap(..) => {
                     let checks = "header, size and full-pulse encoding only; decoded file checksums are not checked";
-                    if json {
-                        rc_common::out(
-                            &Json::obj([("ok", Json::Bool(true)), ("checks", Json::str(checks))])
-                                .pretty(),
-                        );
-                    } else {
-                        rc_common::out(&format!("VIC-20 TAP validated: {checks}\n"));
-                    }
-                    return Ok(ExitCode::SUCCESS);
+                    return Ok(structure_only(json, "VIC-20", checks).into());
                 }
                 Image::C16Tap(_) => {
                     let checks = "header, size and halfwave encoding only; decoded file checksums are not checked";
-                    if json {
-                        rc_common::out(
-                            &Json::obj([("ok", Json::Bool(true)), ("checks", Json::str(checks))])
-                                .pretty(),
-                        );
-                    } else {
-                        rc_common::out(&format!("C16 TAP validated: {checks}\n"));
-                    }
-                    return Ok(ExitCode::SUCCESS);
+                    return Ok(structure_only(json, "C16", checks).into());
                 }
-                Image::Records(r) => {
-                    if json {
-                        rc_common::out(
-                            &Json::obj([
-                                ("ok", Json::Bool(r.problems.is_empty())),
-                                (
-                                    "problems",
-                                    Json::Arr(r.problems.iter().cloned().map(Json::Str).collect()),
-                                ),
-                            ])
-                            .pretty(),
-                        );
-                    } else if r.problems.is_empty() {
-                        rc_common::out("ok\n");
-                    } else {
-                        for p in &r.problems {
-                            rc_common::out(&format!("{p}\n"));
-                        }
-                    }
-                    return Ok(ExitCode::from(u8::from(!r.problems.is_empty())));
-                }
+                Image::Records(r) => return Ok(checked(json, &tape, r.problems)),
                 image => into_blocks(image, &tape, "validate")?,
             };
             let mut problems: Vec<String> = Vec::new();
@@ -783,27 +778,7 @@ fn run() -> Result<ExitCode, String> {
                     h.name
                 ));
             }
-            if json {
-                rc_common::out(
-                    &Json::obj([
-                        ("ok", Json::Bool(problems.is_empty())),
-                        (
-                            "problems",
-                            Json::Arr(problems.iter().cloned().map(Json::Str).collect()),
-                        ),
-                    ])
-                    .pretty(),
-                );
-            } else if problems.is_empty() {
-                rc_common::out("ok\n");
-            } else {
-                for p in &problems {
-                    rc_common::out(&format!("{p}\n"));
-                }
-            }
-            if !problems.is_empty() {
-                return Ok(ExitCode::from(1));
-            }
+            return Ok(checked(json, &tape, problems));
         }
         Command::Extract {
             tape,
@@ -842,31 +817,31 @@ fn run() -> Result<ExitCode, String> {
                 }
                 Image::Records(r) => r.files,
                 Image::C64Tap(..) | Image::Vic20Tap(..) | Image::C16Tap(_) => {
-                    return Err(format!(
+                    return fail(format!(
                         "{}: a Commodore .tap holds pulses, not files",
                         tape.display()
                     ));
                 }
             };
             if files.is_empty() {
-                return Err("nothing to extract".to_string());
+                return fail("nothing to extract".to_string());
             }
             if let Some(out) = output {
                 if files.len() != 1 {
-                    return Err(format!(
+                    return fail(format!(
                         "-o needs exactly one block; {} would be written",
                         files.len()
                     ));
                 }
-                write_file(&out, &files[0].1, force)?;
+                written.write(&out, &files[0].1, force)?;
             } else {
                 let dir = dir.unwrap_or_else(|| PathBuf::from("."));
-                std::fs::create_dir_all(&dir)
-                    .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+                create_folder(&dir)?;
                 for (name, bytes) in &files {
-                    write_file(&dir.join(name), bytes, force)?;
+                    written.write(&dir.join(name), bytes, force)?;
                 }
             }
+            written.with([])
         }
         Command::Cat {
             tape,
@@ -891,13 +866,30 @@ fn run() -> Result<ExitCode, String> {
                 [0xFF, rest @ .., _] | [0x00, rest @ .., _] => rest,
                 _ => data,
             };
-            if basic {
-                rc_common::out(&spectrum::list_basic(body));
+            let text = if basic {
+                Some(spectrum::list_basic(body))
             } else if hex {
-                rc_common::out(&rctape::hexdump(body));
+                Some(rctape::hexdump(body))
             } else {
-                rc_common::out_bytes(body);
+                None
+            };
+            match &text {
+                _ if json => {}
+                Some(text) => rc_common::out(text),
+                None => rc_common::out_bytes(body),
             }
+            Json::obj([
+                ("block", Json::num(block)),
+                ("bytes", Json::num(body.len())),
+                ("text", text.as_ref().map_or(Json::Null, Json::str)),
+                (
+                    "hex",
+                    match text {
+                        Some(_) => Json::Null,
+                        None => Json::hex(body),
+                    },
+                ),
+            ])
         }
         Command::Cut {
             tape,
@@ -908,12 +900,22 @@ fn run() -> Result<ExitCode, String> {
         } => {
             let (t, _) = read_blocks(&tape, "cut")?;
             let chosen = rctape::parse_selection(&blocks, t.blocks.len())?;
-            write_tape(&output, &rctape::keep(&t, &chosen), lossy, force)?;
+            let notes = write_tape(
+                &mut written,
+                &output,
+                &rctape::keep(&t, &chosen),
+                lossy,
+                force,
+            )?;
             rc_common::err(&format!(
                 "rctape: {} block(s) -> {}\n",
                 chosen.len(),
                 output.display()
             ));
+            written.with([
+                ("blocks", Json::num(chosen.len())),
+                ("notes", strings(notes)),
+            ])
         }
         Command::Rm {
             tape,
@@ -924,12 +926,17 @@ fn run() -> Result<ExitCode, String> {
             let (t, _) = read_blocks(&tape, "delete")?;
             let chosen = rctape::parse_selection(&blocks, t.blocks.len())?;
             let rest = rctape::remove(&t, &chosen);
-            save(&rest, &tape, &output, force)?;
+            let notes = save(&mut written, &rest, &tape, &output, force)?;
             rc_common::err(&format!(
                 "rctape: removed {} block(s), {} left\n",
                 chosen.len(),
                 rest.blocks.len()
             ));
+            written.with([
+                ("removed", Json::num(chosen.len())),
+                ("blocks", Json::num(rest.blocks.len())),
+                ("notes", strings(notes)),
+            ])
         }
         Command::Merge {
             inputs,
@@ -938,20 +945,24 @@ fn run() -> Result<ExitCode, String> {
             force,
         } => {
             if inputs.len() < 2 {
-                return Err("merge needs at least two tapes".to_string());
+                return fail("merge needs at least two tapes".to_string());
             }
             let tapes = inputs
                 .iter()
                 .map(|p| read_blocks(p, "merge").map(|r| r.0))
                 .collect::<Result<Vec<_>, _>>()?;
             let merged = rctape::merge(&tapes);
-            write_tape(&output, &merged, lossy, force)?;
+            let notes = write_tape(&mut written, &output, &merged, lossy, force)?;
             rc_common::err(&format!(
                 "rctape: {} tapes, {} blocks -> {}\n",
                 tapes.len(),
                 merged.blocks.len(),
                 output.display()
             ));
+            written.with([
+                ("blocks", Json::num(merged.blocks.len())),
+                ("notes", strings(notes)),
+            ])
         }
         Command::Split {
             tape,
@@ -968,18 +979,19 @@ fn run() -> Result<ExitCode, String> {
                 None if from_tap => "tap",
                 None => "tzx",
                 Some(other) => {
-                    return Err(format!("--to must be tap, tzx or cdt, not \"{other}\""));
+                    return fail(format!("--to must be tap, tzx or cdt, not \"{other}\""));
                 }
             };
             let dir = dir.unwrap_or_else(|| PathBuf::from("."));
-            std::fs::create_dir_all(&dir)
-                .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+            create_folder(&dir)?;
             let parts = rctape::split(&t);
+            let mut notes = Vec::new();
             for (i, (stem, part)) in parts.iter().enumerate() {
                 let path = dir.join(format!("{:02}-{stem}.{ext}", i + 1));
-                write_tape(&path, part, lossy, force)?;
+                notes.extend(write_tape(&mut written, &path, part, lossy, force)?);
                 rc_common::err(&format!("rctape: {}\n", path.display()));
             }
+            written.with([("notes", strings(notes))])
         }
         Command::Cleanup {
             tape,
@@ -1000,14 +1012,18 @@ fn run() -> Result<ExitCode, String> {
                 merge_pauses: merge_pauses || all,
                 drop_empty: drop_empty || all,
             };
-            let (clean, notes) = rctape::cleanup(&t, &opts);
+            let (clean, mut notes) = rctape::cleanup(&t, &opts);
             for n in &notes {
                 rc_common::err(&format!("rctape: {n}\n"));
             }
             if notes.is_empty() {
                 rc_common::err("rctape: nothing to change\n");
             }
-            save(&clean, &tape, &output, force)?;
+            notes.extend(save(&mut written, &clean, &tape, &output, force)?);
+            written.with([
+                ("blocks", Json::num(clean.blocks.len())),
+                ("notes", strings(notes)),
+            ])
         }
         Command::Add {
             tape,
@@ -1022,43 +1038,45 @@ fn run() -> Result<ExitCode, String> {
             force,
         } => {
             if files.is_empty() {
-                return Err("no files to add".to_string());
+                return fail("no files to add".to_string());
             }
             if name.is_some() && files.len() != 1 {
-                return Err("--name works with a single file".to_string());
+                return fail("--name works with a single file".to_string());
             }
             if is_cas(&tape) || output.as_deref().is_some_and(is_cas) {
                 let target = output.as_ref().unwrap_or(&tape);
                 let mut image = Vec::new();
                 if tape.exists() {
-                    image = std::fs::read(&tape)
-                        .map_err(|e| format!("cannot read {}: {e}", tape.display()))?;
+                    image = read_file(&tape)?;
                     msx_cas::blocks(&image).map_err(|e| {
                         format!("{}: {e}; only an MSX .cas can be added to", tape.display())
                     })?;
                     image.resize(image.len().next_multiple_of(8), 0);
                 }
                 for f in &files {
-                    let part = msx_file(f, name.as_deref(), &kind, load, entry)
+                    let bytes = read_file(f)?;
+                    let part = msx_file(f, &bytes, name.as_deref(), &kind, load, entry)
                         .map_err(|e| format!("{}: {e}", f.display()))?;
                     image.extend(part);
                 }
                 // a tape changed in place is replaced, as the other kinds are
-                write_file(target, &image, force || (tape.exists() && output.is_none()))?;
+                written.write(target, &image, force || (tape.exists() && output.is_none()))?;
                 rc_common::err(&format!(
                     "rctape: {} file(s) -> {}\n",
                     files.len(),
                     target.display()
                 ));
-                return Ok(ExitCode::SUCCESS);
+                return Ok(written.with([]).into());
             }
             // a .cdt holds CPC records, whatever else is on it
             let cpc = is_cdt(&tape) || output.as_deref().is_some_and(is_cdt);
             if !cpc && entry.is_some() {
-                return Err("--entry is for a CPC .cdt or an MSX .cas".to_string());
+                return fail("--entry is for a CPC .cdt or an MSX .cas".to_string());
             }
             if cpc && line.is_some() {
-                return Err("--line is for the Spectrum: a CPC tape has no start line".to_string());
+                return fail(
+                    "--line is for the Spectrum: a CPC tape has no start line".to_string(),
+                );
             }
             let mut t = if tape.exists() {
                 read_blocks(&tape, "add to")?.0
@@ -1066,8 +1084,7 @@ fn run() -> Result<ExitCode, String> {
                 Tape::new()
             };
             for f in &files {
-                let data =
-                    std::fs::read(f).map_err(|e| format!("cannot read {}: {e}", f.display()))?;
+                let data = read_file(f)?;
                 let stem = f
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned())
@@ -1086,7 +1103,7 @@ fn run() -> Result<ExitCode, String> {
                     continue;
                 }
                 if data.len() > 0xFFFF - 2 {
-                    return Err(format!(
+                    return fail(format!(
                         "{}: {} bytes do not fit in one block (65533 at most)",
                         f.display(),
                         data.len()
@@ -1127,7 +1144,7 @@ fn run() -> Result<ExitCode, String> {
                     }
                     "data" => {}
                     other => {
-                        return Err(format!(
+                        return fail(format!(
                             "--type must be code, basic or data, not \"{other}\""
                         ));
                     }
@@ -1139,11 +1156,16 @@ fn run() -> Result<ExitCode, String> {
                     if kind == "data" { 1 } else { 2 }
                 ));
             }
-            if tape.exists() {
-                save(&t, &tape, &output, force)?;
+            let notes = if tape.exists() {
+                save(&mut written, &t, &tape, &output, force)?
             } else {
-                write_tape(output.as_ref().unwrap_or(&tape), &t, false, force)?;
-            }
+                let to = output.as_ref().unwrap_or(&tape);
+                write_tape(&mut written, to, &t, false, force)?
+            };
+            written.with([
+                ("blocks", Json::num(t.blocks.len())),
+                ("notes", strings(notes)),
+            ])
         }
         Command::Convert {
             input,
@@ -1151,27 +1173,28 @@ fn run() -> Result<ExitCode, String> {
             lossy,
             force,
         } => {
+            let mut notes = Vec::new();
             match read(&input)? {
                 Image::Vic20Tap(video, tape) => {
                     if !is_tap(&output) {
-                        return Err("VIC-20 TAP normalization requires a .tap output".to_string());
+                        return fail("VIC-20 TAP normalization requires a .tap output".to_string());
                     }
                     let bytes = c64_tape::vic20::write(video, &tape)
                         .map_err(|e| format!("VIC-20 .tap: {e}"))?;
-                    write_file(&output, &bytes, force)?;
+                    written.write(&output, &bytes, force)?;
                 }
                 Image::C16Tap(tape) => {
                     if !is_tap(&output) {
-                        return Err("C16 TAP normalization requires a .tap output".to_string());
+                        return fail("C16 TAP normalization requires a .tap output".to_string());
                     }
                     let bytes = tape
                         .to_bytes()
                         .map_err(|e| format!("C16/Plus4 .tap: {e}"))?;
-                    write_file(&output, &bytes, force)?;
+                    written.write(&output, &bytes, force)?;
                 }
                 image => {
                     let (t, _) = into_blocks(image, &input, "convert")?;
-                    write_tape(&output, &t, lossy, force)?;
+                    notes = write_tape(&mut written, &output, &t, lossy, force)?;
                 }
             }
             rc_common::err(&format!(
@@ -1179,6 +1202,7 @@ fn run() -> Result<ExitCode, String> {
                 input.display(),
                 output.display()
             ));
+            written.with([("notes", strings(notes))])
         }
         Command::FromPrg {
             input,
@@ -1188,18 +1212,17 @@ fn run() -> Result<ExitCode, String> {
             force,
         } => {
             if !is_tap(&output) {
-                return Err("VIC-20 PRG encoding requires a .tap output".to_string());
+                return fail("VIC-20 PRG encoding requires a .tap output".to_string());
             }
-            let bytes = std::fs::read(&input)
-                .map_err(|e| format!("cannot read {}: {e}", input.display()))?;
+            let bytes = read_file(&input)?;
             if !(3..=65_538).contains(&bytes.len()) {
-                return Err(
+                return fail(
                     "a PRG requires a two-byte load address and 1..=65536 data bytes".to_string(),
                 );
             }
             let start = u16::from_le_bytes([bytes[0], bytes[1]]);
             if usize::from(start) + bytes.len() - 2 > 65_535 {
-                return Err("PRG end address does not fit in the KERNAL tape header".to_string());
+                return fail("PRG end address does not fit in the KERNAL tape header".to_string());
             }
             let name = name
                 .unwrap_or_else(|| {
@@ -1213,7 +1236,7 @@ fn run() -> Result<ExitCode, String> {
                 || name.len() > 16
                 || !name.bytes().all(|b| (0x20..=0x5f).contains(&b))
             {
-                return Err("VIC-20 tape name must contain 1..=16 ASCII/PETSCII characters from space through underscore".to_string());
+                return fail("VIC-20 tape name must contain 1..=16 ASCII/PETSCII characters from space through underscore".to_string());
             }
             let video = if region == "ntsc" {
                 c64_tape::vic20::VideoStandard::Ntsc
@@ -1222,8 +1245,9 @@ fn run() -> Result<ExitCode, String> {
             };
             let tape = c64_tape::vic20::encode_program(video, name.as_bytes(), start, &bytes[2..])
                 .map_err(|e| format!("cannot encode VIC-20 tape: {e}"))?;
-            write_file(&output, &tape, force)?;
+            written.write(&output, &tape, force)?;
+            written.with([("name", Json::str(name)), ("region", Json::str(region))])
         }
-    }
-    Ok(ExitCode::SUCCESS)
+    };
+    Ok(result.into())
 }

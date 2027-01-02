@@ -4,6 +4,7 @@ use crate::basic;
 use crate::layout::{self, Layout, Machine};
 use crate::place::{self, Piece, Range};
 use crate::{Build, Program, entry};
+use rc_common::report::{Failure, fail};
 use rcdisk::AddOptions;
 use rcsnap::spectrum::{self as snap, Format, Spec};
 use rctape::spectrum::{Kind, checksum_of, make_header};
@@ -876,7 +877,7 @@ pub fn emit(
     base: &Path,
     output: &Path,
     program: Program,
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .map(|e| e.to_string_lossy().to_ascii_lowercase())
@@ -938,7 +939,7 @@ pub fn emit(
         (Machine::Spectrum, "dsk") => cpm_disk(&mut c, "dsk-plus3", "plus3dos"),
         (Machine::Cpc, "dsk") => cpm_disk(&mut c, "dsk", "amsdos"),
         (m, other) => {
-            return Err(format!(
+            return fail(format!(
                 "a {} program cannot be written as \".{other}\"; it can be: {}",
                 m.name(),
                 can_make(m)
@@ -953,6 +954,7 @@ pub fn emit(
     );
     let map = place::map_text(&title, c.entry.clone(), &made.pieces, &c.regions);
     Ok(Build {
+        warnings: program.warnings,
         bytes: made.bytes,
         notes: c.notes,
         map,

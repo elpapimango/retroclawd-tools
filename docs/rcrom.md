@@ -14,6 +14,8 @@ rcrom info game.sfc         # SNES: title, mapping, sizes
 rcrom strip game.pce out.pce        # remove a 512-byte copier header
 ```
 
+`--json` works with every command: [ai-usage.md](ai-usage.md) describes the document and its codes.
+
 The kind of a file is decided by its content (`SEGA` at `$100`, the `.smd` header bytes `$AA $BB`), then by its extension.
 
 ## Atari 2600, 5200, 7800 and Lynx

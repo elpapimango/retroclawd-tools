@@ -12,6 +12,7 @@
 
 use crate::Build;
 use crate::layout::{self, Layout};
+use rc_common::report::{Failure, fail};
 use rcasm::{Cpu, SymbolStyle};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -58,20 +59,20 @@ pub fn build(
     base: &Path,
     output: &Path,
     cli_defines: &[(String, i64)],
-) -> Result<Build, String> {
+) -> Result<Build, Failure> {
     let ext = output
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
     if !matches!(ext.as_str(), "pce" | "tg16") {
-        return Err(format!(
+        return fail(format!(
             "{}: a HuCard is written as .pce (or .tg16), not .{ext}",
             output.display()
         ));
     }
     if !layout.region.is_empty() || !layout.reserve.is_empty() {
-        return Err(
+        return fail(
             "regions and reserves are for machines with one flat memory; a HuCard is banks of ROM"
                 .to_string(),
         );
@@ -82,7 +83,7 @@ pub fn build(
         match (&input.asm, &input.bin, &input.prg, &input.symbols) {
             (Some(asm), None, None, None) => {
                 if input.bank.is_some() || input.at.is_some() {
-                    return Err(format!(
+                    return fail(format!(
                         "input {}: assembler sources choose their banks with .bank and .org",
                         n + 1
                     ));
@@ -107,7 +108,7 @@ pub fn build(
                 });
             }
             _ => {
-                return Err(format!(
+                return fail(format!(
                     "input {}: the PC Engine target takes asm and bin inputs",
                     n + 1
                 ));
@@ -120,6 +121,7 @@ pub fn build(
 
     let mut symbols: Vec<(String, i64)> = Vec::new();
     let mut symbols_text = String::new();
+    let mut warnings = Vec::new();
     if !sources.is_empty() {
         let mut text = String::new();
         for s in &sources {
@@ -139,13 +141,8 @@ pub fn build(
             include_dirs: vec![base.to_path_buf()],
             ..rcasm::Options::default()
         };
-        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles).map_err(|errors| {
-            errors
-                .iter()
-                .map(|d| d.to_string())
-                .collect::<Vec<_>>()
-                .join("\n")
-        })?;
+        let asm = rcasm::assemble("layout", &text, &opts, &rcasm::DiskFiles)?;
+        warnings.extend(asm.warnings.iter().cloned());
         for s in &asm.segments {
             pieces.push(Piece {
                 name: format!("code at bank {} ${:04X}", s.bank, s.start),
@@ -163,7 +160,7 @@ pub fn build(
         symbols_text = rcasm::symbols_text(&asm, false, SymbolStyle::Rc);
     }
     if pieces.is_empty() {
-        return Err("no program: give [[input]] asm = [\"main.asm\"]".to_string());
+        return fail("no program: give [[input]] asm = [\"main.asm\"]".to_string());
     }
 
     // Overlaps in the file.
@@ -171,7 +168,7 @@ pub fn build(
     for pair in pieces.windows(2) {
         let end = pair[0].offset + pair[0].bytes.len();
         if pair[1].offset < end {
-            return Err(format!(
+            return fail(format!(
                 "{} (file offset ${:X}-${:X}) overlaps {} (from ${:X})",
                 pair[0].name,
                 pair[0].offset,
@@ -197,12 +194,12 @@ pub fn build(
         None => used.next_power_of_two().max(MIN_SIZE),
     };
     if !valid_size(size) {
-        return Err(format!(
+        return fail(format!(
             "options.size {size}: a HuCard is a multiple of 8 KB that is a power of two, 384 KB or 2.5 MB (at most 4 MB)"
         ));
     }
     if used > size {
-        return Err(format!(
+        return fail(format!(
             "the program needs {used} bytes (up to file offset ${:X}) but options.size is {size}",
             used - 1
         ));
@@ -283,6 +280,7 @@ pub fn build(
     }
     let _ = writeln!(map, "{size} bytes ({} banks)", size / BANK);
     Ok(Build {
+        warnings,
         bytes: image,
         notes,
         map,
