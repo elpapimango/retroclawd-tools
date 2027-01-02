@@ -15,12 +15,12 @@ path = "src/main.rs"
 
 [dependencies]
 atari-media.workspace = true
-rc-common = { path = "../rc-common", version = "0.6.12" }
-rcrom = { path = "../rcrom", version = "0.6.12" }
-rcasm = { path = "../rcasm", version = "0.6.12" }
-rcdisk = { path = "../rcdisk", version = "0.6.12" }
-rctape = { path = "../rctape", version = "0.6.12" }
-rcsnap = { path = "../rcsnap", version = "0.6.12" }
+rc-common = { path = "../rc-common", version = "0.7.0" }
+rcrom = { path = "../rcrom", version = "0.7.0" }
+rcasm = { path = "../rcasm", version = "0.7.0" }
+rcdisk = { path = "../rcdisk", version = "0.7.0" }
+rctape = { path = "../rctape", version = "0.7.0" }
+rcsnap = { path = "../rcsnap", version = "0.7.0" }
 c64-cartridge.workspace = true
 ines.workspace = true
 sfc.workspace = true
