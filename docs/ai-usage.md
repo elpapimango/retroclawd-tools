@@ -12,7 +12,7 @@ rcdisk list games.d64 --json
 ```json
 {
   "tool": "rcasm",
-  "version": "0.6.12",
+  "version": "0.6.13",
   "schema": 1,
   "ok": false,
   "exit": 1,

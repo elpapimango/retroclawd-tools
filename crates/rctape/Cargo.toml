@@ -14,15 +14,15 @@ name = "rctape"
 path = "src/main.rs"
 
 [dependencies]
-rc-common = { path = "../rc-common", version = "0.6.12" }
+rc-common = { path = "../rc-common", version = "0.6.13" }
 c64-tape.workspace = true
 atari-media.workspace = true
 msx-cas.workspace = true
 dsk.workspace = true
-rcsnap = { path = "../rcsnap", version = "0.6.12" }
+rcsnap = { path = "../rcsnap", version = "0.6.13" }
 clap.workspace = true
 
 [dev-dependencies]
 rc-testkit = { path = "../rc-testkit" }
-rcasm = { path = "../rcasm", version = "0.6.12" }
+rcasm = { path = "../rcasm", version = "0.6.13" }
 zx-tape.workspace = true
