@@ -65,7 +65,10 @@ impl Image {
         if w == 0 || h == 0 || w.saturating_mul(h) > MAX_PIXELS {
             return Err(Error::Size(format!("a picture of {w} x {h} pixels")));
         }
-        let mut buf = vec![0; reader.output_buffer_size()];
+        let size = reader
+            .output_buffer_size()
+            .ok_or_else(|| Error::Png("picture too large".to_string()))?;
+        let mut buf = vec![0; size];
         let frame = reader
             .next_frame(&mut buf)
             .map_err(|e| Error::Png(e.to_string()))?;
